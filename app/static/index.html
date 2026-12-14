@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intermass AI</title>
+  <style>
+    :root {
+      --bg-main: #ffffff;
+      --bg-sidebar: #f8fafc;
+      --bg-surface: #f1f5f9;
+      --bg-user: #eef2f6;
+      --bg-hover: #e2e8f0;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0f3d5e;
+      --accent-soft: #e0f2fe;
+      --accent-text: #0369a1;
+      --shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
+      --code-bg: #0f172a;
+      --code-text: #f8fafc;
+    }
+    [data-theme="dark"] {
+      --bg-main: #131314;
+      --bg-sidebar: #1e1f20;
+      --bg-surface: #282a2c;
+      --bg-user: #282a2c;
+      --bg-hover: #333537;
+      --text-primary: #e3e3e3;
+      --text-secondary: #c4c7c5;
+      --text-muted: #8e918f;
+      --border: #333537;
+      --accent: #a8c7fa;
+      --accent-soft: #1b3252;
+      --accent-text: #a8c7fa;
+      --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+      --code-bg: #1e1f20;
+      --code-text: #e3e3e3;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-main); color: var(--text-primary); overflow: hidden;
+    }
+
+    .app-shell { display: flex; height: 100vh; width: 100vw; }
+    .sidebar {
+      width: 276px; background: var(--bg-sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 16px 12px; flex-shrink: 0;
+    }
+    .sidebar.collapsed { width: 0; padding: 16px 0; overflow: hidden; border-right: none; }
+
+    .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #0f3d5e, #1d6fa5);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 15px; flex-shrink: 0;
+    }
+    .brand-title { font-weight: 650; font-size: 15px; }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+
+    .new-chat-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary); font-size: 13.5px; font-weight: 500; cursor: pointer;
+    }
+    .new-chat-btn:hover { background: var(--bg-hover); }
+
+    .sidebar-header-row { display: flex; align-items: center; justify-content: space-between; padding: 16px 10px 6px; }
+    .sidebar-section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+    .clear-btn { border: none; background: transparent; color: var(--text-muted); font-size: 11px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+    .clear-btn:hover { background: var(--bg-hover); color: #ef4444; }
+
+    .dept-select {
+      width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .history-list { flex: 1; overflow-y: auto; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+    .history-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 7px 8px 7px 10px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); cursor: pointer;
+    }
+    .history-item:hover, .history-item.active { background: var(--bg-hover); color: var(--text-primary); }
+    .history-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-del { border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 5px; opacity: 0.65; }
+    .history-del:hover { opacity: 1; color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+
+    .sidebar-footer { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .sidebar-btn {
+      display: flex; align-items: center; justify-content: space-between; width: 100%;
+      padding: 8px 10px; border-radius: 8px; border: none; background: transparent;
+      color: var(--text-secondary); font-size: 13px; cursor: pointer;
+    }
+    .sidebar-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .status-pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+
+    .main-area { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
+    .topbar { height: 56px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 8px; border: none; background: transparent;
+      color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .icon-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .dept-badge { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .provider-pill { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+
+    .chat-scroll { flex: 1; overflow-y: auto; padding: 12px 20px 24px; }
+    .chat-container { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+    .welcome-screen { max-width: 760px; margin: 7vh auto 0; text-align: left; padding: 0 12px; }
+    .welcome-title {
+      font-size: 36px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 8px;
+      background: linear-gradient(90deg, #0f3d5e, #2563eb);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    [data-theme="dark"] .welcome-title {
+      background: linear-gradient(90deg, #a8c7fa, #60a5fa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .welcome-sub { font-size: 17px; color: var(--text-muted); margin: 0 0 28px; }
+    .starter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .starter-card {
+      background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; text-align: left; cursor: pointer; color: var(--text-primary); font-size: 13.5px; line-height: 1.45;
+    }
+    .starter-card:hover { background: var(--bg-surface); border-color: var(--accent); }
+    .starter-card small { display: block; color: var(--text-muted); font-size: 11.5px; margin-bottom: 4px; font-weight: 600; }
+
+    .msg-row { display: flex; gap: 14px; align-items: flex-start; }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-bubble-user {
+      max-width: 78%; background: var(--bg-user); color: var(--text-primary);
+      padding: 12px 18px; border-radius: 20px 20px 4px 20px; font-size: 15px; line-height: 1.55; white-space: pre-wrap;
+    }
+    .assistant-avatar {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: linear-gradient(135deg, #0f3d5e, #2563eb);
+      color: #fff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+    }
+    .msg-assistant-body { flex: 1; min-width: 0; font-size: 15px; line-height: 1.65; }
+    .msg-assistant-body p { margin: 0 0 10px; }
+    .msg-assistant-body ul { margin: 6px 0 12px; padding-left: 20px; }
+    .msg-assistant-body code { background: var(--bg-surface); padding: 2px 6px; border-radius: 5px; font-size: 13px; }
+    .msg-assistant-body pre { background: var(--code-bg); color: var(--code-text); padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
+
+    .thinking-row { display: flex; gap: 14px; align-items: center; }
+    .thinking-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 10px 16px; border-radius: 16px;
+      background: var(--bg-sidebar); border: 1px solid var(--border);
+      font-size: 13.5px; color: var(--text-secondary);
+    }
+    .dots { display: inline-flex; gap: 4px; }
+    .dots span {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.45; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    .graphic-card {
+      margin: 12px 0; background: var(--bg-sidebar); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; overflow: hidden;
+    }
+    .graphic-canvas svg, .graphic-canvas img { width: 100%; height: auto; display: block; border-radius: 10px; }
+    .graphic-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .dl-btn {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
+      text-decoration: none;
+    }
+    .dl-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+
+    .tool-card { margin-top: 10px; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 12.5px; }
+    .tool-card-header { font-weight: 600; color: var(--accent-text); margin-bottom: 6px; }
+    .sources-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .source-chip {
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
+      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
+      text-decoration: none;
+    }
+    .source-chip.web { border-color: var(--accent); color: var(--accent-text); }
+
+    .composer-wrap { padding: 8px 20px 16px; flex-shrink: 0; }
+    .composer-box { max-width: 820px; margin: 0 auto; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 24px; padding: 12px 16px 10px; box-shadow: var(--shadow); }
+    .composer-textarea { width: 100%; border: none; outline: none; resize: none; background: transparent; color: var(--text-primary); font-size: 15px; line-height: 1.5; max-height: 180px; font-family: inherit; }
+    .composer-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
+    .composer-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tool-pill, .attach-btn, .web-toggle {
+      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-secondary); font-size: 12px; cursor: pointer;
+    }
+    .web-toggle.active { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+    .send-btn { width: 36px; height: 36px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    [data-theme="dark"] .send-btn { color: #0f172a; }
+    .disclaimer { max-width: 820px; margin: 8px auto 0; text-align: center; font-size: 11px; color: var(--text-muted); }
+
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { background: var(--bg-main); border: 1px solid var(--border); border-radius: 16px; max-width: 520px; width: 100%; padding: 22px; box-shadow: var(--shadow); }
+    .modal-input, .modal-textarea { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sidebar); color: var(--text-primary); font-family: inherit; font-size: 13.5px; }
+    .modal-textarea { min-height: 90px; resize: vertical; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+    .btn-secondary { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-primary); cursor: pointer; }
+    .btn-primary { padding: 8px 16px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
+    [data-theme="dark"] .btn-primary { color: #0f172a; }
+
+    @media (max-width: 760px) { .sidebar { position: fixed; z-index: 40; height: 100vh; } .starter-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">IA</div>
+        <div>
+          <div class="brand-title">Intermass AI</div>
+          <div class="brand-sub">Engineering &amp; Contracting</div>
+        </div>
+      </div>
+
+      <button class="new-chat-btn" onclick="startNewChat()"><span>+</span> New chat</button>
+
+      <div class="sidebar-header-row"><span class="sidebar-section-label">Department (RBAC)</span></div>
+      <select class="dept-select" id="department"></select>
+
+      <div class="sidebar-header-row">
+        <span class="sidebar-section-label">Recent Chats</span>
+        <button class="clear-btn" onclick="clearAllChats()" title="Delete all chats">Clear all</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-btn" onclick="openSettingsModal()"><span>AI Settings &amp; API Key</span><span>⚙️</span></button>
+        <button class="sidebar-btn" onclick="openKbModal()"><span>Upload File or Cloud Link</span><span>+</span></button>
+        <button class="sidebar-btn" onclick="toggleTheme()"><span>Toggle Dark / Light</span><span id="themeIcon">🌙</span></button>
+        <div class="status-pill"><span class="status-dot"></span><span id="statusText">Connecting...</span></div>
+      </div>
+    </aside>
+
+    <section class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" onclick="toggleSidebar()" title="Toggle sidebar">☰</button>
+          <div class="dept-badge" id="activeDeptTitle">BIM &amp; Engineering</div>
+        </div>
+        <div><button class="provider-pill" id="providerPill" onclick="openSettingsModal()" style="border:none;cursor:pointer" title="Click to add Google AI Studio API Key or switch AI provider">Ready</button></div>
+      </header>
+
+      <div class="chat-scroll" id="chatScroll">
+        <div class="welcome-screen" id="welcomeScreen">
+          <h1 class="welcome-title">Hello, Intermass Team</h1>
+          <p class="welcome-sub">Private AI for BIM, Tendering, Project Controls, Site QA/QC &amp; Image / Graphic Design.</p>
+          <div class="starter-grid" id="starterGrid"></div>
+        </div>
+        <div class="chat-container" id="chatContainer" style="display:none"></div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-box">
+          <textarea id="queryInput" class="composer-textarea" rows="1" placeholder="Ask Intermass AI anything, paste a link, or say 'create image of...'..." onkeydown="handleComposerKey(event)" oninput="autoResize(this)"></textarea>
+          <div class="composer-toolbar">
+            <div class="composer-left">
+              <button class="attach-btn" onclick="openKbModal()">+ Upload File / Link</button>
+              <button class="web-toggle" id="webToggleBtn" onclick="toggleWebSearch()" title="Enable live internet research">🌐 Web Search: OFF</button>
+              <select class="tool-pill" id="toolSelect"><option value="">No MCP tool</option></select>
+            </div>
+            <button class="send-btn" id="sendBtn" onclick="sendChat()" title="Send">↑</button>
+          </div>
+        </div>
+        <div class="disclaimer">Intermass AI is private &amp; audit-logged. Enable Web Search only for public research queries.</div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="kbModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;font-size:17px">Feed Documents or Cloud Links</h3>
+      <p style="margin:0;font-size:13px;color:var(--text-muted)">
+        Add a Google Drive / OneDrive share link, upload a file, or paste text.
+      </p>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">1. Paste Google Drive / OneDrive / Web Link</label>
+      <input id="kbUrlInput" class="modal-input" placeholder="https://drive.google.com/... or https://1drv.ms/... or https://..." />
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">2. Or Select Local File (PDF, Word, Excel, CSV, MD, TXT)</label>
+      <input type="file" id="kbFileInput" accept=".pdf,.docx,.xlsx,.csv,.md,.txt" class="modal-input" />
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">3. Or Paste Text Directly</label>
+      <input id="kbFilename" class="modal-input" placeholder="Optional filename (e.g. villa_tiling_sop.md)" />
+      <textarea id="kbContent" class="modal-textarea" placeholder="Paste SOP, checklist, or spec text here..."></textarea>
+
+      <div id="ingestStatus" style="font-size:12.5px;margin-top:8px;color:var(--accent-text)"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeKbModal()">Close</button>
+        <button class="btn-primary" id="kbSubmitBtn" onclick="submitKb()">Index into AI</button>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;font-size:17px">AI Provider &amp; Google AI Studio Key</h3>
+      <p style="margin:0;font-size:13px;color:var(--text-muted)">
+        Connect your <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text)">Google AI Studio API key</a> for Gemini Pro chat &amp; image generation. Saved locally in <code>.env</code>.
+      </p>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Active AI Provider</label>
+      <select id="setProvider" class="modal-input">
+        <option value="gemini">Google Gemini (Recommended)</option>
+        <option value="ollama">Local Ollama (Offline)</option>
+        <option value="claude">Anthropic Claude</option>
+        <option value="azure">Azure OpenAI</option>
+        <option value="demo">Offline Demo Mode</option>
+      </select>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Google AI Studio API Key (GEMINI_API_KEY)</label>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <input id="setGeminiKey" type="password" class="modal-input" style="margin-top:0;flex:1" placeholder="Paste AIza... key here" />
+        <button type="button" class="btn-secondary" onclick="toggleKeyVisibility()" id="toggleKeyBtn">Show</button>
+      </div>
+      <div id="maskedKeyHint" style="font-size:11.5px;color:var(--text-muted);margin-top:4px"></div>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Gemini Chat Model</label>
+      <select id="setGeminiModel" class="modal-input">
+        <option value="gemini-2.5-flash">gemini-2.5-flash (Fast &amp; Smart)</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro (Deep Reasoning)</option>
+        <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+      </select>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Gemini Image Model</label>
+      <select id="setGeminiImageModel" class="modal-input">
+        <option value="gemini-2.5-flash-image">gemini-2.5-flash-image (Native Gemini Image)</option>
+        <option value="imagen-3.0-generate-002">imagen-3.0-generate-002 (Imagen 3)</option>
+      </select>
+
+      <div id="settingsStatus" style="font-size:12.5px;margin-top:10px;color:var(--accent-text)"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeSettingsModal()">Close</button>
+        <button class="btn-primary" id="saveSettingsBtn" onclick="saveSettings()">Save &amp; Activate</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let departmentsData = [];
+    let chats = JSON.parse(localStorage.getItem('intermass_chats') || '[]');
+    let activeChatId = null;
+    let webSearchEnabled = false;
+
+    const STARTERS = {
+      bim: [
+        { label: "AI Potential", text: "Explain your full potential and how you can help Intermass Engineering & Contracting LLC.", tool: "" },
+        { label: "Image Generator", text: "Create image of IM logo in sleek architectural gold and navy style", tool: "generate_image" },
+        { label: "Org Chart", text: "Create an Intermass Engineering organization chart graphic design.", tool: "create_graphic_design" },
+        { label: "BIM Audit", text: "Run a Revit QA/QC audit on project 3008-S420", tool: "audit_revit_model" }
+      ],
+      tendering_qs: [
+        { label: "AI Potential", text: "Explain how you help Tendering & QS teams at Intermass.", tool: "" },
+        { label: "Spec vs BOQ", text: "Check porcelain floor tiling BOQ item against wet-area specifications", tool: "check_boq_vs_spec" },
+        { label: "Quantities", text: "Extract door and window counts for tender verification", tool: "extract_schedule_quantities" },
+        { label: "Image Generator", text: "Create image of a modern commercial tower interior lobby", tool: "generate_image" }
+      ],
+      project_controls: [
+        { label: "AI Potential", text: "Explain what you can do for Project Controls and Management at Intermass.", tool: "" },
+        { label: "Draft RFI", text: "Draft an RFI for MEP duct clash with ceiling soffit", tool: "draft_rfi" },
+        { label: "Org Chart", text: "Create an Intermass organization chart graphic.", tool: "create_graphic_design" },
+        { label: "BEP Check", text: "What are our weekly ACC model federation requirements?", tool: "" }
+      ],
+      site_qaqc: [
+        { label: "AI Potential", text: "Explain how you support Site QA/QC and HSE engineers.", tool: "" },
+        { label: "Tiling Checklist", text: "What checks are required before porcelain tile installation in wet areas?", tool: "" },
+        { label: "Draft RFI", text: "Draft a site RFI for waterproofing detail clarification", tool: "draft_rfi" },
+        { label: "Image Generator", text: "Create image of a construction site safety poster with helmet and vest", tool: "generate_image" }
+      ],
+      management: [
+        { label: "AI Potential", text: "Explain your full potential and ROI across all Intermass departments.", tool: "" },
+        { label: "Org Chart", text: "Create an executive Intermass organization chart graphic.", tool: "create_graphic_design" },
+        { label: "Image Generator", text: "Create image of an innovative UAE engineering headquarters building", tool: "generate_image" },
+        { label: "BIM Audit", text: "Run a Revit QA/QC status audit for project 3008-S420", tool: "audit_revit_model" }
+      ]
+    };
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function extractSvgsAndRender(text) {
+      const svgs = [];
+      const cleaned = text.replace(/```svg\s*([\s\S]*?)```/gi, (_, svgBody) => {
+        svgs.push(svgBody.trim());
+        return '';
+      });
+      let html = escapeHtml(cleaned.trim());
+      html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/^### (.*)$/gm, '<h4>$1</h4>');
+      html = html.replace(/^## (.*)$/gm, '<h3>$1</h3>');
+      html = html.replace(/^- (.*)$/gm, '<li>$1</li>');
+      html = html.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+      html = html.replace(/\n\n/g, '</p><p>');
+      return { html: html ? `<p>${html}</p>` : '', svgs };
+    }
+
+    function downloadRasterFromSrc(srcUrl, format) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width || 1024;
+        c.height = img.height || 640;
+        const ctx = c.getContext('2d');
+        if (format === 'jpeg') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+        }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const a = document.createElement('a');
+        a.href = c.toDataURL(format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.95);
+        a.download = `intermass_design_${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
+        a.click();
+      };
+      img.src = srcUrl;
+    }
+
+    function createImageCard(dataUrl, promptText) {
+      const card = document.createElement('div');
+      card.className = 'graphic-card';
+      const canvas = document.createElement('div');
+      canvas.className = 'graphic-canvas';
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = promptText || 'Generated Image';
+      canvas.appendChild(img);
+
+      const actions = document.createElement('div');
+      actions.className = 'graphic-actions';
+      const dlJpg = document.createElement('button');
+      dlJpg.className = 'dl-btn';
+      dlJpg.textContent = 'Download JPEG';
+      dlJpg.onclick = () => downloadRasterFromSrc(dataUrl, 'jpeg');
+
+      const dlPng = document.createElement('button');
+      dlPng.className = 'dl-btn';
+      dlPng.textContent = 'Download PNG';
+      dlPng.onclick = () => downloadRasterFromSrc(dataUrl, 'png');
+
+      actions.appendChild(dlJpg);
+      actions.appendChild(dlPng);
+      card.appendChild(canvas);
+      card.appendChild(actions);
+      return card;
+    }
+
+    function createGraphicCard(svgString) {
+      const card = document.createElement('div');
+      card.className = 'graphic-card';
+      const canvas = document.createElement('div');
+      canvas.className = 'graphic-canvas';
+      canvas.innerHTML = svgString;
+      const actions = document.createElement('div');
+      actions.className = 'graphic-actions';
+
+      const svgBlobUrl = () => URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }));
+
+      const dlJpg = document.createElement('button');
+      dlJpg.className = 'dl-btn';
+      dlJpg.textContent = 'Download JPEG';
+      dlJpg.onclick = () => downloadRasterFromSrc(svgBlobUrl(), 'jpeg');
+
+      const dlPng = document.createElement('button');
+      dlPng.className = 'dl-btn';
+      dlPng.textContent = 'Download PNG';
+      dlPng.onclick = () => downloadRasterFromSrc(svgBlobUrl(), 'png');
+
+      const dlSvg = document.createElement('button');
+      dlSvg.className = 'dl-btn';
+      dlSvg.textContent = 'Download SVG';
+      dlSvg.onclick = () => {
+        const a = document.createElement('a');
+        a.href = svgBlobUrl();
+        a.download = `intermass_design_${Date.now()}.svg`;
+        a.click();
+      };
+
+      actions.appendChild(dlJpg);
+      actions.appendChild(dlPng);
+      actions.appendChild(dlSvg);
+      card.appendChild(canvas);
+      card.appendChild(actions);
+      return card;
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      document.getElementById('themeIcon').textContent = isDark ? '🌙' : '☀️';
+      localStorage.setItem('intermass_theme', isDark ? 'light' : 'dark');
+    }
+
+    function toggleWebSearch() {
+      webSearchEnabled = !webSearchEnabled;
+      const btn = document.getElementById('webToggleBtn');
+      btn.classList.toggle('active', webSearchEnabled);
+      btn.textContent = webSearchEnabled ? '🌐 Web Search: ON' : '🌐 Web Search: OFF';
+    }
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('collapsed'); }
+    function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 180) + 'px'; }
+    function handleComposerKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
+
+    async function init() {
+      if (localStorage.getItem('intermass_theme') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      }
+      const h = await fetch('/api/health').then(r => r.json());
+      window._appVersion = h.version || '1.9.1';
+      document.getElementById('statusText').textContent = `Online v${window._appVersion} • ${h.indexed_chunks} KB chunks`;
+      if (h.provider) {
+        document.getElementById('providerPill').textContent = h.provider === 'gemini' && !h.has_gemini_key ? 'gemini (add key)' : h.provider;
+      }
+
+      departmentsData = await fetch('/api/departments').then(r => r.json());
+      const deptSel = document.getElementById('department');
+      departmentsData.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.name;
+        deptSel.appendChild(opt);
+      });
+      deptSel.addEventListener('change', onDepartmentChange);
+      onDepartmentChange();
+      renderHistory();
+    }
+
+    function onDepartmentChange() {
+      const id = document.getElementById('department').value;
+      const dept = departmentsData.find(d => d.id === id);
+      document.getElementById('activeDeptTitle').textContent = dept ? dept.name : 'Intermass AI';
+
+      const toolSel = document.getElementById('toolSelect');
+      toolSel.innerHTML = '<option value="">No MCP tool</option>';
+      (dept?.tools || []).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t.name;
+        opt.textContent = `Tool: ${t.name}`;
+        toolSel.appendChild(opt);
+      });
+
+      const grid = document.getElementById('starterGrid');
+      grid.innerHTML = '';
+      (STARTERS[id] || STARTERS.bim).forEach(s => {
+        const btn = document.createElement('button');
+        btn.className = 'starter-card';
+        btn.innerHTML = `<small>${s.label}</small>${s.text}`;
+        btn.onclick = () => {
+          document.getElementById('queryInput').value = s.text;
+          document.getElementById('toolSelect').value = s.tool;
+          sendChat();
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    function startNewChat() {
+      activeChatId = null;
+      document.getElementById('chatContainer').innerHTML = '';
+      document.getElementById('chatContainer').style.display = 'none';
+      document.getElementById('welcomeScreen').style.display = 'block';
+      renderHistory();
+    }
+
+    function deleteChat(e, chatId) {
+      e.stopPropagation();
+      chats = chats.filter(c => c.id !== chatId);
+      if (activeChatId === chatId) startNewChat();
+      saveChats();
+    }
+
+    function clearAllChats() { chats = []; startNewChat(); saveChats(); }
+    function saveChats() { localStorage.setItem('intermass_chats', JSON.stringify(chats.slice(0, 25))); renderHistory(); }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      list.innerHTML = '';
+      chats.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'history-item' + (c.id === activeChatId ? ' active' : '');
+        row.onclick = () => loadChat(c.id);
+
+        const title = document.createElement('span');
+        title.className = 'history-title';
+        title.textContent = c.title;
+
+        const del = document.createElement('button');
+        del.className = 'history-del';
+        del.textContent = '✕';
+        del.title = 'Delete chat';
+        del.onclick = (e) => deleteChat(e, c.id);
+
+        row.appendChild(title);
+        row.appendChild(del);
+        list.appendChild(row);
+      });
+    }
+
+    function loadChat(chatId) {
+      const chat = chats.find(c => c.id === chatId);
+      if (!chat) return;
+      activeChatId = chatId;
+      document.getElementById('welcomeScreen').style.display = 'none';
+      const container = document.getElementById('chatContainer');
+      container.style.display = 'flex';
+      container.innerHTML = '';
+      chat.messages.forEach(m => appendMessageDOM(m));
+      renderHistory();
+    }
+
+    function showThinkingIndicator(label) {
+      const container = document.getElementById('chatContainer');
+      const row = document.createElement('div');
+      row.id = 'thinkingIndicator';
+      row.className = 'thinking-row';
+      row.innerHTML = `
+        <div class="assistant-avatar">IA</div>
+        <div class="thinking-pill">
+          <div class="dots"><span></span><span></span><span></span></div>
+          <span>${escapeHtml(label)}</span>
+        </div>
+      `;
+      container.appendChild(row);
+      const scroll = document.getElementById('chatScroll');
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+
+    function hideThinkingIndicator() {
+      const el = document.getElementById('thinkingIndicator');
+      if (el) el.remove();
+    }
+
+    function appendMessageDOM(msg) {
+      const container = document.getElementById('chatContainer');
+      const row = document.createElement('div');
+      row.className = `msg-row ${msg.role}`;
+
+      if (msg.role === 'user') {
+        const bubble = document.createElement('div');
+        bubble.className = 'msg-bubble-user';
+        bubble.textContent = msg.text;
+        row.appendChild(bubble);
+      } else {
+        const avatar = document.createElement('div');
+        avatar.className = 'assistant-avatar';
+        avatar.textContent = 'IA';
+        const body = document.createElement('div');
+        body.className = 'msg-assistant-body';
+
+        const rendered = extractSvgsAndRender(msg.text);
+        if (rendered.html) body.innerHTML = rendered.html;
+        rendered.svgs.forEach(svgStr => body.appendChild(createGraphicCard(svgStr)));
+
+        if (msg.tool_result) {
+          if (msg.tool_result.image_data_url) {
+            body.appendChild(createImageCard(msg.tool_result.image_data_url, msg.tool_result.prompt));
+          } else if (msg.tool_result.svg) {
+            body.appendChild(createGraphicCard(msg.tool_result.svg));
+          } else {
+            const tc = document.createElement('div');
+            tc.className = 'tool-card';
+            tc.innerHTML = `<div class="tool-card-header">MCP Tool: ${escapeHtml(msg.tool_result.tool || '')}</div><pre style="margin:0;white-space:pre-wrap">${escapeHtml(JSON.stringify(msg.tool_result, null, 2))}</pre>`;
+            body.appendChild(tc);
+          }
+        }
+
+        if ((msg.sources && msg.sources.length) || (msg.web_results && msg.web_results.length)) {
+          const sr = document.createElement('div');
+          sr.className = 'sources-row';
+          (msg.sources || []).forEach(s => {
+            const chip = document.createElement('span');
+            chip.className = 'source-chip';
+            chip.textContent = `${s.doc_id} (${s.score})`;
+            chip.title = s.excerpt;
+            sr.appendChild(chip);
+          });
+          (msg.web_results || []).forEach(w => {
+            const link = document.createElement('a');
+            link.className = 'source-chip web';
+            link.href = w.url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = `🌐 ${w.title}`;
+            link.title = w.snippet;
+            sr.appendChild(link);
+          });
+          body.appendChild(sr);
+        }
+        row.appendChild(avatar);
+        row.appendChild(body);
+      }
+
+      container.appendChild(row);
+      const scroll = document.getElementById('chatScroll');
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('queryInput');
+      const query = input.value.trim();
+      if (!query) return;
+
+      const dept = document.getElementById('department').value;
+      const toolName = document.getElementById('toolSelect').value || null;
+
+      if (!activeChatId) {
+        activeChatId = 'chat_' + Date.now();
+        chats.unshift({ id: activeChatId, title: query.slice(0, 42), department: dept, messages: [] });
+      }
+      const chatObj = chats.find(c => c.id === activeChatId);
+      const priorHistory = chatObj.messages.map(m => ({ role: m.role, text: m.text }));
+
+      document.getElementById('welcomeScreen').style.display = 'none';
+      document.getElementById('chatContainer').style.display = 'flex';
+
+      const userMsg = { role: 'user', text: query };
+      chatObj.messages.push(userMsg);
+      appendMessageDOM(userMsg);
+
+      input.value = '';
+      autoResize(input);
+      document.getElementById('sendBtn').disabled = true;
+
+      const isImage = /image|draw|poster|logo|render/i.test(query) || toolName === 'generate_image';
+      showThinkingIndicator(isImage ? 'Generating image & preparing response...' : 'Intermass AI is processing...');
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query,
+            department: dept,
+            tool_name: toolName,
+            enable_web_search: webSearchEnabled,
+            history: priorHistory
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Request failed');
+
+        document.getElementById('providerPill').textContent = data.provider;
+        const aiMsg = {
+          role: 'assistant',
+          text: data.answer,
+          sources: data.sources,
+          web_results: data.web_results,
+          tool_result: data.tool_result
+        };
+        hideThinkingIndicator();
+        chatObj.messages.push(aiMsg);
+        appendMessageDOM(aiMsg);
+        saveChats();
+      } catch (err) {
+        hideThinkingIndicator();
+        appendMessageDOM({ role: 'assistant', text: `Error: ${err.message}` });
+      } finally {
+        document.getElementById('sendBtn').disabled = false;
+      }
+    }
+
+
+    async function openSettingsModal() {
+      document.getElementById('settingsStatus').textContent = '';
+      document.getElementById('setGeminiKey').value = '';
+      document.getElementById('settingsModal').classList.add('open');
+      try {
+        const s = await fetch('/api/settings').then(r => r.json());
+        document.getElementById('setProvider').value = s.provider || 'gemini';
+        document.getElementById('setGeminiModel').value = s.gemini_model || 'gemini-2.5-flash';
+        document.getElementById('setGeminiImageModel').value = s.gemini_image_model || 'gemini-2.5-flash-image';
+        document.getElementById('maskedKeyHint').textContent = s.has_gemini_key
+          ? `Current key saved: ${s.masked_gemini_key} (leave blank to keep existing key)`
+          : 'No Gemini API key saved yet. Paste your Google AI Studio key above.';
+      } catch (e) {
+        document.getElementById('settingsStatus').textContent = 'Could not load current settings.';
+      }
+    }
+
+    function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('open'); }
+
+    function toggleKeyVisibility() {
+      const inp = document.getElementById('setGeminiKey');
+      const btn = document.getElementById('toggleKeyBtn');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+    }
+
+    async function saveSettings() {
+      const btn = document.getElementById('saveSettingsBtn');
+      const statusEl = document.getElementById('settingsStatus');
+      btn.disabled = true;
+      statusEl.textContent = 'Saving...';
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: document.getElementById('setProvider').value,
+            gemini_api_key: document.getElementById('setGeminiKey').value.trim() || null,
+            gemini_model: document.getElementById('setGeminiModel').value,
+            gemini_image_model: document.getElementById('setGeminiImageModel').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed to save settings');
+        document.getElementById('providerPill').textContent = data.provider === 'gemini'
+          ? `gemini (${data.gemini_model})`
+          : data.provider;
+        document.getElementById('maskedKeyHint').textContent = data.has_gemini_key
+          ? `Current key saved: ${data.masked_gemini_key}`
+          : 'No Gemini API key saved.';
+        document.getElementById('setGeminiKey').value = '';
+        statusEl.textContent = `Saved! Active provider: ${data.provider}.`;
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openKbModal() {
+      document.getElementById('ingestStatus').textContent = '';
+      document.getElementById('kbModal').classList.add('open');
+    }
+
+    function closeKbModal() { document.getElementById('kbModal').classList.remove('open'); }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result || '';
+          resolve(result.split(',')[1] || '');
+        };
+        reader.onerror = () => reject(new Error('Failed to read file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function submitKb() {
+      const dept = document.getElementById('department').value;
+      const urlVal = document.getElementById('kbUrlInput').value.trim();
+      const fileInput = document.getElementById('kbFileInput');
+      const filename = document.getElementById('kbFilename').value.trim();
+      const content = document.getElementById('kbContent').value.trim();
+      const statusEl = document.getElementById('ingestStatus');
+      const btn = document.getElementById('kbSubmitBtn');
+
+      btn.disabled = true;
+      statusEl.textContent = 'Fetching and indexing...';
+
+      try {
+        let data;
+        if (urlVal) {
+          const res = await fetch('/api/ingest_url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ department: dept, url: urlVal, filename: filename || null })
+          });
+          data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Link import failed');
+          document.getElementById('kbUrlInput').value = '';
+          document.getElementById('kbFilename').value = '';
+        } else if (fileInput.files.length > 0) {
+          const file = fileInput.files[0];
+          const b64 = await fileToBase64(file);
+          const res = await fetch('/api/upload_json', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ department: dept, filename: file.name, content_base64: b64 })
+          });
+          const text = await res.text();
+          try { data = JSON.parse(text); } catch { throw new Error(text || 'Server upload error'); }
+          if (!res.ok) throw new Error(data.detail || 'Upload failed');
+          fileInput.value = '';
+        } else if (filename && content) {
+          const res = await fetch('/api/ingest', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ department: dept, filename, content })
+          });
+          data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Ingest failed');
+          document.getElementById('kbFilename').value = '';
+          document.getElementById('kbContent').value = '';
+        } else {
+          statusEl.textContent = 'Paste a link, select a file, or enter both a filename and text.';
+          return;
+        }
+        statusEl.textContent = data.warning
+          ? `${data.warning} (${data.total_chunks} total KB chunks)`
+          : `Indexed ${data.file} (${data.total_chunks} total KB chunks)`;
+        document.getElementById('statusText').textContent = `Online v${window._appVersion || '1.9.1'} • ${data.total_chunks} KB chunks`;
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
