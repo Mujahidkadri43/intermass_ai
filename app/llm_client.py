@@ -70,11 +70,15 @@ async def generate_answer(
                     "generationConfig": {"temperature": 0.3, "maxOutputTokens": 2048},
                 },
             )
-            resp.raise_for_status()
+            if resp.status_code >= 400:
+                raise RuntimeError(f"Gemini API error ({resp.status_code}): {resp.text[:300]}")
             data = resp.json()
-            parts = data["candidates"][0]["content"].get("parts", [])
+            candidates = data.get("candidates") or []
+            if not candidates:
+                raise RuntimeError(f"Gemini returned no candidates: {str(data)[:300]}")
+            parts = candidates[0].get("content", {}).get("parts", [])
             answer_text = "".join(p.get("text", "") for p in parts if "text" in p).strip()
-            return {"provider": f"gemini ({model})", "answer": answer_text}
+            return {"provider": f"gemini ({model})", "answer": answer_text or "(Empty response from Gemini)"}
 
     if provider == "claude":
         api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()

@@ -23,7 +23,7 @@ from app.web_search import search_web
 
 load_dotenv()
 
-APP_VERSION = "1.9.2"
+APP_VERSION = "1.9.4"
 app = FastAPI(title="Intermass AI Portal", version=APP_VERSION)
 rag_engine = LocalRAGEngine()
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
@@ -72,6 +72,7 @@ class SettingsRequest(BaseModel):
     gemini_api_key: str | None = None
     gemini_model: str = Field("gemini-2.5-flash")
     gemini_image_model: str = Field("gemini-2.5-flash-image")
+    admin_pin: str | None = None
 
 
 def _mask_secret(secret: str) -> str:
@@ -140,11 +141,16 @@ def get_settings() -> dict[str, Any]:
         "masked_gemini_key": _mask_secret(gemini_key),
         "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
         "gemini_image_model": os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip() or "gemini-2.5-flash-image",
+        "pin_required": bool(os.getenv("ADMIN_PIN", "").strip()),
     }
 
 
 @app.post("/api/settings")
 def update_settings(req: SettingsRequest) -> dict[str, Any]:
+    expected_pin = os.getenv("ADMIN_PIN", "").strip()
+    if expected_pin and (req.admin_pin or "").strip() != expected_pin:
+        raise HTTPException(status_code=403, detail="Invalid Admin PIN.")
+
     provider = req.provider.strip().lower()
     if provider not in {"demo", "gemini", "ollama", "claude", "azure"}:
         raise HTTPException(status_code=400, detail=f"Unsupported provider: {provider}")
@@ -326,14 +332,17 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    llm_out = await generate_answer(
-        system_prompt=dept_cfg.system_prompt,
-        user_query=req.query,
-        rag_chunks=rag_hits,
-        tool_result=tool_result,
-        web_results=web_results,
-        history=req.history,
-    )
+    try:
+        llm_out = await generate_answer(
+            system_prompt=dept_cfg.system_prompt,
+            user_query=req.query,
+            rag_chunks=rag_hits,
+            tool_result=tool_result,
+            web_results=web_results,
+            history=req.history,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     _write_audit_log(
         {
