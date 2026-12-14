@@ -72,6 +72,35 @@ async def _generate_gemini_svg(gemini_key: str, chat_model: str, clean_prompt: s
         return _extract_svg(raw_text)
 
 
+async def _generate_openrouter_svg(or_key: str, model: str, clean_prompt: str) -> str:
+    svg_instruction = (
+        "You are an expert graphic designer and SVG engineer. "
+        "Output ONLY a single, complete, self-contained <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 420\" width=\"1200\" height=\"420\">...</svg> "
+        "with crisp geometry, exact text spelling, exact colors, and clean alignment matching the user's request. "
+        "Do NOT include markdown fences or explanations—output raw <svg>...</svg> only."
+    )
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        resp = await client.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {or_key}",
+                "Content-Type": "application/json",
+                "X-Title": "Intermass AI",
+            },
+            json={
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": svg_instruction},
+                    {"role": "user", "content": clean_prompt},
+                ],
+                "temperature": 0.2,
+            },
+        )
+        resp.raise_for_status()
+        raw_text = resp.json()["choices"][0]["message"]["content"]
+        return _extract_svg(raw_text)
+
+
 async def generate_ai_image(prompt: str) -> dict[str, Any]:
     """Generate an AI image via Google Gemini/Imagen (with Gemini SVG fallback), OpenAI DALL-E, local SD, or Pollinations."""
     clean_prompt = strip_image_trigger(prompt)
@@ -152,6 +181,21 @@ async def generate_ai_image(prompt: str) -> dict[str, Any]:
             "svg": _build_logo_or_graphic_svg(clean_prompt),
             "error": f"Gemini image generation failed: {gemini_err}",
         }
+
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if or_key and any(w in clean_prompt.lower() for w in ("logo", "vector", "svg", "diagram", "chart", "wordmark", "icon")):
+        or_model = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
+        try:
+            svg_code = await _generate_openrouter_svg(or_key, or_model, clean_prompt)
+            if svg_code:
+                return {
+                    "tool": "generate_image",
+                    "provider": f"openrouter-svg ({or_model})",
+                    "prompt": clean_prompt,
+                    "svg": svg_code,
+                }
+        except Exception:
+            pass
 
     openai_key = os.getenv("OPENAI_API_KEY", "").strip()
     if openai_key:

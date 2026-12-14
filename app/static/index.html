@@ -320,7 +320,8 @@
 
       <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Active AI Provider</label>
       <select id="setProvider" class="modal-input">
-        <option value="gemini">Google Gemini (Recommended)</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="openrouter">OpenRouter (Free Models)</option>
         <option value="ollama">Local Ollama (Offline)</option>
         <option value="claude">Anthropic Claude</option>
         <option value="azure">Azure OpenAI</option>
@@ -348,6 +349,15 @@
       </select>
 
 
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">OpenRouter API Key (OPENROUTER_API_KEY)</label>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <input id="setOpenRouterKey" type="password" class="modal-input" style="margin-top:0;flex:1" placeholder="Paste sk-or-v1-... key from openrouter.ai/keys" />
+      </div>
+      <div id="maskedOrKeyHint" style="font-size:11.5px;color:var(--text-muted);margin-top:4px"></div>
+
+      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">OpenRouter Model</label>
+      <input id="setOpenRouterModel" class="modal-input" placeholder="openrouter/free" value="openrouter/free" />
       <div id="adminPinWrap" style="display:none">
         <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Admin PIN (Required to change settings)</label>
         <input id="setAdminPin" type="password" class="modal-input" placeholder="Enter Admin PIN" />
@@ -793,6 +803,7 @@
     async function openSettingsModal() {
       document.getElementById('settingsStatus').textContent = '';
       document.getElementById('setGeminiKey').value = '';
+      document.getElementById('setOpenRouterKey').value = '';
       document.getElementById('setAdminPin').value = '';
       document.getElementById('settingsModal').classList.add('open');
       try {
@@ -800,6 +811,8 @@
         document.getElementById('setProvider').value = s.provider || 'gemini';
         document.getElementById('setGeminiModel').value = s.gemini_model || 'gemini-2.5-flash';
         document.getElementById('setGeminiImageModel').value = s.gemini_image_model || 'gemini-2.5-flash-image';
+        document.getElementById('setOpenRouterModel').value = s.openrouter_model || 'openrouter/free';
+        document.getElementById('maskedOrKeyHint').textContent = s.has_openrouter_key ? `Current OpenRouter key: ${s.masked_openrouter_key} (leave blank to keep)` : 'Free keys at openrouter.ai/keys';
         document.getElementById('adminPinWrap').style.display = s.pin_required ? 'block' : 'none';
         document.getElementById('maskedKeyHint').textContent = s.has_gemini_key
           ? `Current key saved: ${s.masked_gemini_key} (leave blank to keep existing key)`
@@ -833,6 +846,8 @@
             gemini_api_key: document.getElementById('setGeminiKey').value.trim() || null,
             gemini_model: document.getElementById('setGeminiModel').value,
             gemini_image_model: document.getElementById('setGeminiImageModel').value,
+            openrouter_api_key: document.getElementById('setOpenRouterKey').value.trim() || null,
+            openrouter_model: document.getElementById('setOpenRouterModel').value.trim() || 'openrouter/free',
             admin_pin: document.getElementById('setAdminPin').value.trim() || null
           })
         });
@@ -840,7 +855,7 @@
         if (!res.ok) throw new Error(data.detail || 'Failed to save settings');
         document.getElementById('providerPill').textContent = data.provider === 'gemini'
           ? `gemini (${data.gemini_model})`
-          : data.provider;
+          : data.provider === 'openrouter' ? `openrouter (${data.openrouter_model})` : data.provider;
         document.getElementById('maskedKeyHint').textContent = data.has_gemini_key
           ? `Current key saved: ${data.masked_gemini_key}`
           : 'No Gemini API key saved.';

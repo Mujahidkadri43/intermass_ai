@@ -80,6 +80,36 @@ async def generate_answer(
             answer_text = "".join(p.get("text", "") for p in parts if "text" in p).strip()
             return {"provider": f"gemini ({model})", "answer": answer_text or "(Empty response from Gemini)"}
 
+    if provider == "openrouter":
+        api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+        if not api_key:
+            raise RuntimeError("OPENROUTER_API_KEY is not set.")
+        model = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                    "HTTP-Referer": "https://intermass-ai.onrender.com",
+                    "X-Title": "Intermass AI",
+                },
+                json={
+                    "model": model,
+                    "messages": [{"role": "system", "content": system_prompt}, *chat_messages],
+                    "temperature": 0.3,
+                },
+            )
+            if resp.status_code >= 400:
+                raise RuntimeError(f"OpenRouter API error ({resp.status_code}): {resp.text[:300]}")
+            data = resp.json()
+            choices = data.get("choices") or []
+            if not choices:
+                raise RuntimeError(f"OpenRouter returned no choices: {str(data)[:300]}")
+            answer_text = (choices[0].get("message", {}).get("content") or "").strip()
+            used_model = data.get("model") or model
+            return {"provider": f"openrouter ({used_model})", "answer": answer_text or "(Empty response from OpenRouter)"}
+
     if provider == "claude":
         api_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
         if not api_key:

@@ -23,7 +23,7 @@ from app.web_search import search_web
 
 load_dotenv()
 
-APP_VERSION = "1.9.4"
+APP_VERSION = "1.9.5"
 app = FastAPI(title="Intermass AI Portal", version=APP_VERSION)
 rag_engine = LocalRAGEngine()
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
@@ -72,6 +72,8 @@ class SettingsRequest(BaseModel):
     gemini_api_key: str | None = None
     gemini_model: str = Field("gemini-2.5-flash")
     gemini_image_model: str = Field("gemini-2.5-flash-image")
+    openrouter_api_key: str | None = None
+    openrouter_model: str = Field("openrouter/free")
     admin_pin: str | None = None
 
 
@@ -135,12 +137,16 @@ def health() -> dict[str, Any]:
 @app.get("/api/settings")
 def get_settings() -> dict[str, Any]:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     return {
         "provider": get_llm_provider(),
         "has_gemini_key": bool(gemini_key),
         "masked_gemini_key": _mask_secret(gemini_key),
         "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
         "gemini_image_model": os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip() or "gemini-2.5-flash-image",
+        "has_openrouter_key": bool(or_key),
+        "masked_openrouter_key": _mask_secret(or_key),
+        "openrouter_model": os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free",
         "pin_required": bool(os.getenv("ADMIN_PIN", "").strip()),
     }
 
@@ -152,25 +158,31 @@ def update_settings(req: SettingsRequest) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail="Invalid Admin PIN.")
 
     provider = req.provider.strip().lower()
-    if provider not in {"demo", "gemini", "ollama", "claude", "azure"}:
+    if provider not in {"demo", "gemini", "openrouter", "ollama", "claude", "azure"}:
         raise HTTPException(status_code=400, detail=f"Unsupported provider: {provider}")
 
     updates: dict[str, str] = {
         "LLM_PROVIDER": provider,
         "GEMINI_MODEL": req.gemini_model.strip() or "gemini-2.5-flash",
         "GEMINI_IMAGE_MODEL": req.gemini_image_model.strip() or "gemini-2.5-flash-image",
+        "OPENROUTER_MODEL": req.openrouter_model.strip() or "openrouter/free",
     }
     if req.gemini_api_key is not None and req.gemini_api_key.strip():
         updates["GEMINI_API_KEY"] = req.gemini_api_key.strip()
+    if req.openrouter_api_key is not None and req.openrouter_api_key.strip():
+        updates["OPENROUTER_API_KEY"] = req.openrouter_api_key.strip()
 
     for k, v in updates.items():
         os.environ[k] = v
 
     if provider == "gemini" and not os.getenv("GEMINI_API_KEY", "").strip():
         raise HTTPException(status_code=400, detail="Please paste your Google AI Studio API key.")
+    if provider == "openrouter" and not os.getenv("OPENROUTER_API_KEY", "").strip():
+        raise HTTPException(status_code=400, detail="Please paste your OpenRouter API key.")
 
     _persist_env_updates(updates)
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     return {
         "status": "saved",
         "provider": provider,
@@ -178,6 +190,9 @@ def update_settings(req: SettingsRequest) -> dict[str, Any]:
         "masked_gemini_key": _mask_secret(gemini_key),
         "gemini_model": os.environ["GEMINI_MODEL"],
         "gemini_image_model": os.environ["GEMINI_IMAGE_MODEL"],
+        "has_openrouter_key": bool(or_key),
+        "masked_openrouter_key": _mask_secret(or_key),
+        "openrouter_model": os.environ["OPENROUTER_MODEL"],
     }
 
 
