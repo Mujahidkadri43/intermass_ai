@@ -145,3 +145,97 @@ async def fetch_and_save_url(url: str, department: str, custom_name: str | None 
         target_path.write_bytes(resp.content)
 
     return {"filename": filename, "path": target_path, "resolved_url": str(resp.url)}
+
+
+def extract_google_folder_id(url: str) -> str | None:
+    m = re.search(r"drive\.google\.com/drive/(?:u/\d+/)?folders/([a-zA-Z0-9_-]+)", url.strip())
+    return m.group(1) if m else None
+
+
+def parse_embedded_folder_html(raw_html: str) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    link_re = re.compile(
+        r'<a[^>]+href="(https://(?:drive|docs)\.google\.com/(?:file/d/|document/d/|spreadsheets/d/|presentation/d/)([a-zA-Z0-9_-]+)[^"]*)"[^>]*>(.*?)</a>',
+        re.IGNORECASE | re.DOTALL,
+    )
+    for href, item_id, inner in link_re.findall(raw_html):
+        if item_id in seen:
+            continue
+        seen.add(item_id)
+        title = re.sub(r"<[^>]+>", " ", inner)
+        title = html.unescape(re.sub(r"\s+", " ", title)).strip()
+        items.append({"url": html.unescape(href), "name": title or f"drive_item_{item_id}"})
+    return items
+
+
+async def list_google_drive_folder(folder_id: str) -> list[dict[str, str]]:
+    import os
+    api_key = os.getenv("GOOGLE_DRIVE_API_KEY", "").strip()
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/125.0.0.0"}
+
+    if api_key:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.get(
+                "https://www.googleapis.com/drive/v3/files",
+                params={
+                    "q": f"'{folder_id}' in parents and trashed = false",
+                    "fields": "files(id,name,mimeType)",
+                    "pageSize": 50,
+                    "key": api_key,
+                },
+            )
+            if resp.status_code == 200:
+                files = resp.json().get("files", [])
+                out: list[dict[str, str]] = []
+                for f in files:
+                    fid = f["id"]
+                    mime = f.get("mimeType", "")
+                    if "folder" in mime:
+                        continue
+                    if mime == "application/vnd.google-apps.document":
+                        furl = f"https://docs.google.com/document/d/{fid}/edit"
+                    elif mime == "application/vnd.google-apps.spreadsheet":
+                        furl = f"https://docs.google.com/spreadsheets/d/{fid}/edit"
+                    elif mime == "application/vnd.google-apps.presentation":
+                        furl = f"https://docs.google.com/presentation/d/{fid}/edit"
+                    else:
+                        furl = f"https://drive.google.com/file/d/{fid}/view"
+                    out.append({"url": furl, "name": f.get("name", fid)})
+                return out
+
+    embed_url = f"https://drive.google.com/embeddedfolderview?id={folder_id}#list"
+    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        resp = await client.get(embed_url, headers=headers)
+        resp.raise_for_status()
+        if "accounts.google.com" in str(resp.url).lower():
+            raise PermissionError("Google Drive folder requires sign-in. Set sharing to 'Anyone with the link can view'.")
+        return parse_embedded_folder_html(resp.text)
+
+
+async def sync_url_or_folder(url: str, department: str, custom_name: str | None = None) -> dict[str, Any]:
+    folder_id = extract_google_folder_id(url)
+    if not folder_id:
+        res = await fetch_and_save_url(url, department, custom_name)
+        return {"is_folder": False, "files": [res["filename"]], "errors": [], "filename": res["filename"], "path": res["path"]}
+
+    entries = await list_google_drive_folder(folder_id)
+    if not entries:
+        raise ValueError("No accessible files found in this Google Drive folder. Check that sharing is 'Anyone with the link can view'.")
+
+    saved_files: list[str] = []
+    errors: list[str] = []
+    for entry in entries[:40]:
+        try:
+            res = await fetch_and_save_url(entry["url"], department, entry.get("name"))
+            saved_files.append(res["filename"])
+        except Exception as exc:
+            errors.append(f"{entry.get('name', 'file')}: {exc}")
+
+    return {
+        "is_folder": True,
+        "files": saved_files,
+        "errors": errors,
+        "filename": saved_files[0] if saved_files else "folder_sync",
+        "path": KNOWLEDGE_BASE_DIR / department,
+    }

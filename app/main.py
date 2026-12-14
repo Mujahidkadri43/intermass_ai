@@ -1,30 +1,74 @@
 from __future__ import annotations
 
+import asyncio
 import base64
+from contextlib import asynccontextmanager
 import json
 import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
+import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from app.auth import (
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    generate_oauth_state,
+    get_current_user,
+    is_auth_required,
+    is_email_allowed,
+    is_microsoft_sso_enabled,
+    is_passcode_login_enabled,
+    require_authenticated_user,
+    sign_session,
+    verify_session,
+)
 from app.config import AUDIT_LOG_PATH, BASE_DIR, DEPARTMENTS, KNOWLEDGE_BASE_DIR, get_llm_provider
 from app.image_gen import generate_ai_image
 from app.llm_client import generate_answer
 from app.mcp_bridge import execute_mcp_tool, list_tools_for_department
 from app.rag import SUPPORTED_EXTENSIONS, LocalRAGEngine
-from app.url_ingestor import fetch_and_save_url
+from app.cloud_sync import add_sync_source, get_sync_status, list_sync_sources, remove_sync_source, sync_all_sources
+from app.url_ingestor import fetch_and_save_url, sync_url_or_folder
 from app.web_search import search_web
 
 load_dotenv()
 
-APP_VERSION = "1.9.5"
-app = FastAPI(title="Intermass AI Portal", version=APP_VERSION)
+APP_VERSION = "2.1.0"
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    async def _auto_sync_loop() -> None:
+        interval_min = int(os.getenv("CLOUD_SYNC_INTERVAL_MINUTES", "15") or "15")
+        if list_sync_sources():
+            try:
+                await sync_all_sources(rag_engine)
+            except Exception:
+                pass
+        if interval_min <= 0:
+            return
+        while True:
+            await asyncio.sleep(interval_min * 60)
+            if list_sync_sources():
+                try:
+                    await sync_all_sources(rag_engine)
+                except Exception:
+                    pass
+
+    task = asyncio.create_task(_auto_sync_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+
+
+app = FastAPI(title="Intermass AI Portal", version=APP_VERSION, lifespan=_lifespan)
 rag_engine = LocalRAGEngine()
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 ENV_PATH = BASE_DIR / ".env"
@@ -75,6 +119,32 @@ class SettingsRequest(BaseModel):
     openrouter_api_key: str | None = None
     openrouter_model: str = Field("openrouter/free")
     admin_pin: str | None = None
+
+
+class PasscodeLoginRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+    passcode: str = Field(..., min_length=1)
+
+
+def _external_base_url(request: Request) -> str:
+    configured = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host", request.headers.get("host", request.url.netloc)).split(",")[0].strip()
+    return f"{proto}://{host}"
+
+
+def _set_session_cookie(response: Response, token: str, request: Request) -> None:
+    is_https = _external_base_url(request).startswith("https://")
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+    )
 
 
 def _mask_secret(secret: str) -> str:
@@ -131,11 +201,119 @@ def health() -> dict[str, Any]:
         "indexed_chunks": len(rag_engine.chunks),
         "provider": provider,
         "has_gemini_key": has_gemini,
+        "auth_required": is_auth_required(),
     }
 
 
+@app.get("/api/auth/me")
+def auth_me(request: Request) -> dict[str, Any]:
+    user = get_current_user(request)
+    return {
+        "auth_required": is_auth_required(),
+        "authenticated": bool(user),
+        "user": {"email": user["email"], "name": user.get("name", user["email"]), "auth_method": user.get("auth_method", "")} if user else None,
+        "microsoft_sso_enabled": is_microsoft_sso_enabled(),
+        "passcode_login_enabled": is_passcode_login_enabled(),
+    }
+
+
+@app.post("/auth/login")
+def passcode_login(req: PasscodeLoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    if not is_passcode_login_enabled():
+        raise HTTPException(status_code=400, detail="Passcode login is not enabled on this server.")
+    expected_passcode = os.getenv("TEAM_PASSCODE", "").strip()
+    if req.passcode.strip() != expected_passcode:
+        raise HTTPException(status_code=401, detail="Invalid team passcode.")
+    email = req.email.strip().lower()
+    if not is_email_allowed(email):
+        raise HTTPException(status_code=403, detail="This email address is not authorized for Intermass AI.")
+
+    display_name = email.split("@", 1)[0].replace(".", " ").title()
+    token = sign_session({"email": email, "name": display_name, "auth_method": "passcode"})
+    _set_session_cookie(response, token, request)
+    return {"status": "ok", "user": {"email": email, "name": display_name, "auth_method": "passcode"}}
+
+
+@app.post("/auth/logout")
+def logout(response: Response) -> dict[str, str]:
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    return {"status": "logged_out"}
+
+
+@app.get("/auth/microsoft/login")
+def microsoft_login(request: Request) -> RedirectResponse:
+    if not is_microsoft_sso_enabled():
+        raise HTTPException(status_code=400, detail="Microsoft 365 SSO is not configured on this server.")
+    tenant = os.getenv("MICROSOFT_TENANT_ID", "").strip()
+    client_id = os.getenv("MICROSOFT_CLIENT_ID", "").strip()
+    redirect_uri = f"{_external_base_url(request)}/auth/microsoft/callback"
+    state = generate_oauth_state()
+    params = urlencode(
+        {
+            "client_id": client_id,
+            "response_type": "code",
+            "redirect_uri": redirect_uri,
+            "response_mode": "query",
+            "scope": "openid profile email User.Read",
+            "state": state,
+        }
+    )
+    return RedirectResponse(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize?{params}")
+
+
+@app.get("/auth/microsoft/callback")
+async def microsoft_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    error_description: str | None = None,
+) -> RedirectResponse:
+    if error:
+        raise HTTPException(status_code=400, detail=f"Microsoft sign-in failed: {error_description or error}")
+    if not code or not verify_session(state):
+        raise HTTPException(status_code=400, detail="Invalid or expired Microsoft sign-in state.")
+
+    tenant = os.getenv("MICROSOFT_TENANT_ID", "").strip()
+    client_id = os.getenv("MICROSOFT_CLIENT_ID", "").strip()
+    client_secret = os.getenv("MICROSOFT_CLIENT_SECRET", "").strip()
+    redirect_uri = f"{_external_base_url(request)}/auth/microsoft/callback"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        token_resp = await client.post(
+            f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+        )
+        if token_resp.status_code >= 400:
+            raise HTTPException(status_code=401, detail=f"Microsoft token error: {token_resp.text[:250]}")
+        access_token = token_resp.json().get("access_token", "")
+        me_resp = await client.get(
+            "https://graph.microsoft.com/v1.0/me",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        if me_resp.status_code >= 400:
+            raise HTTPException(status_code=401, detail=f"Microsoft Graph error: {me_resp.text[:250]}")
+        me = me_resp.json()
+
+    email = (me.get("mail") or me.get("userPrincipalName") or "").strip().lower()
+    if not is_email_allowed(email):
+        raise HTTPException(status_code=403, detail=f"Account '{email}' is not authorized.")
+    name = (me.get("displayName") or email).strip()
+
+    session_token = sign_session({"email": email, "name": name, "auth_method": "microsoft365"})
+    resp = RedirectResponse(url="/", status_code=302)
+    _set_session_cookie(resp, session_token, request)
+    return resp
+
+
 @app.get("/api/settings")
-def get_settings() -> dict[str, Any]:
+def get_settings(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     return {
@@ -152,7 +330,10 @@ def get_settings() -> dict[str, Any]:
 
 
 @app.post("/api/settings")
-def update_settings(req: SettingsRequest) -> dict[str, Any]:
+def update_settings(
+    req: SettingsRequest,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     expected_pin = os.getenv("ADMIN_PIN", "").strip()
     if expected_pin and (req.admin_pin or "").strip() != expected_pin:
         raise HTTPException(status_code=403, detail="Invalid Admin PIN.")
@@ -217,7 +398,10 @@ def get_tools(department: str = "bim") -> list[dict[str, str]]:
 
 
 @app.post("/api/ingest")
-def ingest_document(req: IngestRequest) -> dict[str, Any]:
+def ingest_document(
+    req: IngestRequest,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     if req.department not in DEPARTMENTS and req.department != "general":
         raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
     safe_name = Path(req.filename.strip()).name
@@ -232,7 +416,10 @@ def ingest_document(req: IngestRequest) -> dict[str, Any]:
 
 
 @app.post("/api/upload_json")
-def upload_document_json(req: UploadBase64Request) -> dict[str, Any]:
+def upload_document_json(
+    req: UploadBase64Request,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     if req.department not in DEPARTMENTS and req.department != "general":
         raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
     safe_name = Path(req.filename.strip()).name
@@ -268,24 +455,72 @@ def upload_document_json(req: UploadBase64Request) -> dict[str, Any]:
     }
 
 
+
+class SyncSourceRequest(BaseModel):
+    department: str
+    url: str = Field(..., min_length=8)
+    label: str = ""
+
+
+@app.get("/api/sync/sources")
+def api_list_sync_sources(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
+    return get_sync_status()
+
+
+@app.post("/api/sync/sources")
+async def api_add_sync_source(
+    req: SyncSourceRequest,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    try:
+        add_sync_source(req.department, req.url, req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    sync_res = await sync_all_sources(rag_engine)
+    return {**get_sync_status(), **sync_res}
+
+
+@app.delete("/api/sync/sources")
+def api_remove_sync_source(
+    department: str,
+    url: str,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    remove_sync_source(department, url)
+    return get_sync_status()
+
+
+@app.post("/api/sync/now")
+async def api_sync_now(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
+    sync_res = await sync_all_sources(rag_engine)
+    return {**get_sync_status(), **sync_res}
+
+
 @app.post("/api/ingest_url")
-async def ingest_url(req: IngestUrlRequest) -> dict[str, Any]:
+async def ingest_url(
+    req: IngestUrlRequest,
+    _user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     if req.department not in DEPARTMENTS and req.department != "general":
         raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
     try:
-        result = await fetch_and_save_url(req.url, req.department, req.filename)
+        result = await sync_url_or_folder(req.url, req.department, req.filename)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}") from exc
 
     total_chunks = rag_engine.rebuild_index()
+    files = result.get("files", [])
     fname = result["filename"]
-    after_count = sum(1 for c in rag_engine.chunks if c.department == req.department and c.filename == fname)
+    after_count = sum(1 for c in rag_engine.chunks if c.department == req.department and c.filename in files)
     warning = "" if after_count > 0 else "Fetched link, but 0 text chunks were extracted."
+    if result.get("errors"):
+        warning = (warning + " " if warning else "") + f"Skipped {len(result['errors'])} item(s)."
     return {
         "status": "indexed",
-        "file": f"{req.department}/{fname}",
+        "file": f"{req.department}/{fname}" if not result.get("is_folder") else f"{req.department}/({len(files)} files synced)",
+        "files_synced": len(files),
         "added_chunks": after_count,
         "total_chunks": total_chunks,
         "warning": warning,
@@ -293,7 +528,10 @@ async def ingest_url(req: IngestUrlRequest) -> dict[str, Any]:
 
 
 @app.post("/api/chat")
-async def chat(req: ChatRequest) -> dict[str, Any]:
+async def chat(
+    req: ChatRequest,
+    user: dict[str, Any] | None = Depends(require_authenticated_user),
+) -> dict[str, Any]:
     dept_cfg = DEPARTMENTS.get(req.department)
     if not dept_cfg:
         raise HTTPException(status_code=400, detail=f"Unknown department: {req.department}")
@@ -359,9 +597,10 @@ async def chat(req: ChatRequest) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    active_email = user["email"] if user else req.user_email
     _write_audit_log(
         {
-            "user_email": req.user_email,
+            "user_email": active_email,
             "department": req.department,
             "query": req.query,
             "tool_name": selected_tool,
