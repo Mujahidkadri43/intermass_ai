@@ -24,6 +24,7 @@ KNOWN_MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "claude-sonnet-4-20250514": (3.00, 15.00),
     "openai/gpt-4o-mini": (0.15, 0.60),
     "openai/gpt-4o": (2.50, 10.00),
+    "muse-ember-1.1": (0.07, 0.35),
 }
 
 
