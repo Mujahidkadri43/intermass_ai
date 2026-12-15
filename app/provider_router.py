@@ -94,17 +94,33 @@ def _build_prompt_and_images(
             context_blocks.append(f"[Tool Output]\n{tool_result}")
 
     context_section = "Relevant Context & Uploaded Documents:\n" + "\n\n".join(context_blocks) + "\n\n" if context_blocks else ""
-    citation_rule = (
-        "When answering from uploaded documents or internal files, clearly cite the document name and exact page, sheet, or slide (e.g., 'Budget.xlsx — Sheet: Summary' or 'Report.pdf — Page 3')."
-        if (attachments or rag_chunks)
-        else "Answer clearly, concisely, and helpfully."
+    q_low = user_query.lower()
+    wants_refs = any(
+        k in q_low
+        for k in (
+            "source", "sources", "reference", "references", "cite", "citation",
+            "which file", "which document", "which page", "where did you get",
+            "where is this from", "where does it say", "show me the ref",
+        )
     )
+    if (attachments or rag_chunks) and wants_refs:
+        citation_rule = (
+            "The user explicitly asked for references/sources. Provide the exact document name, page, sheet, or section "
+            "from the provided context without inventing any citation."
+        )
+    elif attachments or rag_chunks:
+        citation_rule = (
+            "Use the provided document/knowledge context internally for full accuracy, but DO NOT display document filenames, "
+            "file references, page numbers, source citations, internal file paths, or document links in your response."
+        )
+    else:
+        citation_rule = "Respond naturally with the exact level of detail needed for the user's request."
     return f"{context_section}User Request:\n{user_query}\n\n{citation_rule}", image_attachments
 
 
 def _build_history(history: list[dict[str, str]] | None) -> list[dict[str, Any]]:
     chat_messages: list[dict[str, Any]] = []
-    for msg in (history or [])[-10:]:
+    for msg in (history or [])[-20:]:
         role = "assistant" if msg.get("role") == "assistant" else "user"
         text = str(msg.get("text", "")).strip()
         if text:

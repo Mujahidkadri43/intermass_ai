@@ -30,8 +30,19 @@ class DocumentChunk:
     tokens: Counter[str]
 
 
+STOP_WORDS = {
+    "hi", "hey", "hello", "ok", "okay", "yes", "no", "thanks", "thank", "you",
+    "please", "pls", "the", "and", "for", "with", "from", "that", "this", "what",
+    "how", "are", "was", "were", "can", "could", "would", "should", "about", "into",
+}
+SHORT_ALLOW = {"qa", "qc", "hr", "it", "ai", "3d", "4d", "5d"}
+
+
 def _tokenize(text: str) -> list[str]:
-    return TOKEN_RE.findall(text.lower())
+    return [
+        t for t in TOKEN_RE.findall(text.lower())
+        if t not in STOP_WORDS and (len(t) >= 3 or t in SHORT_ALLOW)
+    ]
 
 
 def _chunk_text(text: str, chunk_size: int = 1400, overlap: int = 200) -> list[str]:

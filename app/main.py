@@ -87,6 +87,16 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_INDEX = STATIC_DIR / "index.html"
 ASSETS_DIR = STATIC_DIR / "assets"
 
+
+CASUAL_GREETING_RE = re.compile(
+    r"^(hi|hello|hey|good\s+(morning|afternoon|evening)|salam|assalam\w*\s*alaikum|thanks|thank\s+you|ok|okay|yo|sup)[!.,\s]*$",
+    re.IGNORECASE,
+)
+REF_REQUEST_RE = re.compile(
+    r"\b(source|sources|reference|references|cite|citation|which\s+file|which\s+document|which\s+page|where\s+did\s+you\s+get|where\s+is\s+this\s+from|where\s+does\s+it\s+say|show\s+me\s+the\s+ref)\b",
+    re.IGNORECASE,
+)
+
 URL_IN_CHAT_RE = re.compile(r"https?://[^\s<>\"']+")
 IMAGE_GEN_RE = re.compile(
     r"(create\s+(?:an?\s+)?image|generate\s+(?:an?\s+)?image|make\s+(?:an?\s+)?image|draw\s+an?\s+)",
@@ -911,7 +921,7 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         if a["id"] in set(req.attachment_ids)
     ]
 
-    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-10:]]
+    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-20:]]
 
     add_message(
         conversation_id=conv_id,
@@ -941,7 +951,9 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
             "fallback_notice": None,
         }
 
-    rag_hits = rag_engine.search(effective_query, department_id=req.department, top_k=4)
+    is_casual = (not req.attachment_ids) and bool(CASUAL_GREETING_RE.match(effective_query))
+    rag_hits = [] if is_casual else rag_engine.search(effective_query, department_id=req.department, top_k=4)
+    visible_sources = rag_hits if (rag_hits and REF_REQUEST_RE.search(effective_query)) else []
 
     web_results: list[dict[str, str]] = []
     pasted_urls = URL_IN_CHAT_RE.findall(effective_query)
@@ -980,7 +992,7 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         conversation_id=conv_id,
         role="assistant",
         content=llm_out["answer"],
-        sources=rag_hits,
+        sources=visible_sources,
         provider=llm_out["provider"],
     )
 
@@ -1005,7 +1017,7 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         "provider_id": llm_out["provider_id"],
         "model": llm_out["model"],
         "answer": llm_out["answer"],
-        "sources": rag_hits,
+        "sources": visible_sources,
         "attachments": new_att_meta,
         "tool_result": None,
         "fallback_used": llm_out["fallback_used"],
@@ -1053,7 +1065,7 @@ async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_a
         for a in all_attachments
         if a["id"] in set(req.attachment_ids)
     ]
-    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-10:]]
+    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-20:]]
 
     add_message(
         conversation_id=conv_id,
@@ -1086,7 +1098,9 @@ async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_a
             })
             return
 
-        rag_hits = rag_engine.search(effective_query, department_id=req.department, top_k=5)
+        is_casual = (not req.attachment_ids) and bool(CASUAL_GREETING_RE.match(effective_query))
+        rag_hits = [] if is_casual else rag_engine.search(effective_query, department_id=req.department, top_k=5)
+        visible_sources = rag_hits if (rag_hits and REF_REQUEST_RE.search(effective_query)) else []
         web_results: list[dict[str, str]] = []
         pasted_urls = URL_IN_CHAT_RE.findall(effective_query)
         if pasted_urls:
@@ -1102,7 +1116,7 @@ async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_a
             except Exception as exc:
                 web_results.append({"title": "Link Notice", "url": pasted_urls[0], "snippet": str(exc)})
 
-        yield _sse("meta", {"conversation_id": conv_id, "sources": rag_hits})
+        yield _sse("meta", {"conversation_id": conv_id, "sources": visible_sources})
 
         try:
             final_out: dict[str, Any] | None = None
@@ -1128,7 +1142,7 @@ async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_a
                 conversation_id=conv_id,
                 role="assistant",
                 content=final_out["answer"],
-                sources=rag_hits,
+                sources=visible_sources,
                 provider=final_out["provider"],
             )
             _write_audit_log(
@@ -1151,7 +1165,7 @@ async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_a
                 "provider_id": final_out.get("provider_id"),
                 "model": final_out.get("model"),
                 "answer": final_out["answer"],
-                "sources": rag_hits,
+                "sources": visible_sources,
                 "tool_result": None,
                 "fallback_used": final_out.get("fallback_used", False),
                 "fallback_notice": final_out.get("fallback_notice"),
