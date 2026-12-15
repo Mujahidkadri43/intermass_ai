@@ -71,6 +71,7 @@ from app.provider_router import (
     ProviderCallError,
     fetch_openrouter_live_quota,
     route_chat_request,
+    route_chat_stream,
     test_provider_connection,
 )
 from app.rag import SUPPORTED_EXTENSIONS, LocalRAGEngine
@@ -1013,3 +1014,152 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
             "estimated_cost_usd": llm_out["estimated_cost_usd"],
         },
     }
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(req: ChatRequest, user: dict[str, Any] = Depends(require_authenticated_user)) -> StreamingResponse:
+    dept_cfg = DEPARTMENTS.get(req.department)
+    if not dept_cfg:
+        raise HTTPException(status_code=400, detail=f"Unknown department: {req.department}")
+
+    query_text = req.query.strip()
+    if not query_text and not req.attachment_ids:
+        raise HTTPException(status_code=400, detail="Please enter a message or attach a document.")
+
+    effective_query = query_text or "Please analyze, summarize, and highlight key findings from the attached document(s)."
+    user_id = user["user_id"]
+
+    conv = get_conversation(user_id, req.conversation_id) if req.conversation_id else None
+    if not conv:
+        title_seed = query_text or "Document Analysis"
+        conv = create_conversation(user_id, title_seed[:52], req.department)
+        conv["messages"] = []
+    conv_id = conv["id"]
+
+    if req.attachment_ids:
+        bind_attachments_to_conversation(user_id, req.attachment_ids, conv_id)
+
+    all_attachments = get_attachments_for_conversation(user_id, conv_id, req.attachment_ids)
+    new_att_meta = [
+        {
+            "id": a["id"],
+            "filename": a["filename"],
+            "ext": a["ext"],
+            "file_kind": a["file_kind"],
+            "summary_meta": a["summary_meta"],
+            "file_size": a["file_size"],
+        }
+        for a in all_attachments
+        if a["id"] in set(req.attachment_ids)
+    ]
+    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-10:]]
+
+    add_message(
+        conversation_id=conv_id,
+        role="user",
+        content=query_text or f"Uploaded {len(new_att_meta)} file(s) for analysis.",
+        attachments=new_att_meta,
+    )
+
+    async def event_generator():
+        def _sse(event_name: str, data_obj: dict[str, Any]) -> str:
+            return f"event: {event_name}\ndata: {json.dumps(data_obj, ensure_ascii=False)}\n\n"
+
+        if not req.attachment_ids and IMAGE_GEN_RE.search(effective_query):
+            tool_result = await generate_ai_image(effective_query)
+            if not tool_result.get("image_data_url") and not tool_result.get("svg"):
+                svg_fallback = execute_mcp_tool("create_graphic_design", req.department, {"title": "Intermass Visual", "subtitle": effective_query[:60]})
+                tool_result["svg"] = svg_fallback["svg"]
+            answer_text = f"Here is your generated design for **{tool_result.get('prompt', effective_query)}**. You can download it below."
+            provider_name = tool_result.get("provider", "image-gen")
+            add_message(conversation_id=conv_id, role="assistant", content=answer_text, tool_result=tool_result, provider=provider_name)
+            yield _sse("done", {
+                "conversation_id": conv_id,
+                "conversation_title": conv["title"],
+                "department": dept_cfg.name,
+                "provider": provider_name,
+                "answer": answer_text,
+                "sources": [],
+                "tool_result": tool_result,
+                "fallback_notice": None,
+            })
+            return
+
+        rag_hits = rag_engine.search(effective_query, department_id=req.department, top_k=5)
+        web_results: list[dict[str, str]] = []
+        pasted_urls = URL_IN_CHAT_RE.findall(effective_query)
+        if pasted_urls:
+            try:
+                fetched = await fetch_and_save_url(pasted_urls[0], req.department)
+                rag_engine.rebuild_index()
+                saved_text = (
+                    fetched["path"].read_text(encoding="utf-8", errors="ignore")[:2400]
+                    if fetched["path"].suffix in {".txt", ".md", ".csv"}
+                    else f"Saved {fetched['filename']}"
+                )
+                web_results.append({"title": fetched["filename"], "url": pasted_urls[0], "snippet": saved_text})
+            except Exception as exc:
+                web_results.append({"title": "Link Notice", "url": pasted_urls[0], "snippet": str(exc)})
+
+        yield _sse("meta", {"conversation_id": conv_id, "sources": rag_hits})
+
+        try:
+            final_out: dict[str, Any] | None = None
+            async for ev in route_chat_stream(
+                system_prompt=dept_cfg.system_prompt,
+                user_query=effective_query,
+                user_email=user["email"],
+                rag_chunks=rag_hits,
+                web_results=web_results,
+                history=prior_history,
+                attachments=all_attachments,
+                requested_provider_id=req.provider_id,
+                requested_model=req.model,
+                is_confidential=req.is_confidential,
+            ):
+                if ev["type"] == "delta":
+                    yield _sse("delta", {"text": ev["text"]})
+                elif ev["type"] == "done":
+                    final_out = ev["result"]
+
+            assert final_out is not None
+            add_message(
+                conversation_id=conv_id,
+                role="assistant",
+                content=final_out["answer"],
+                sources=rag_hits,
+                provider=final_out["provider"],
+            )
+            _write_audit_log(
+                {
+                    "user_email": user["email"],
+                    "department": req.department,
+                    "conversation_id": conv_id,
+                    "query": effective_query[:200],
+                    "attachments": [a["filename"] for a in new_att_meta],
+                    "sources": [h["doc_id"] for h in rag_hits],
+                    "provider": final_out["provider"],
+                    "fallback_used": final_out["fallback_used"],
+                }
+            )
+            yield _sse("done", {
+                "conversation_id": conv_id,
+                "conversation_title": conv["title"],
+                "department": dept_cfg.name,
+                "provider": final_out["provider"],
+                "provider_id": final_out.get("provider_id"),
+                "model": final_out.get("model"),
+                "answer": final_out["answer"],
+                "sources": rag_hits,
+                "tool_result": None,
+                "fallback_used": final_out.get("fallback_used", False),
+                "fallback_notice": final_out.get("fallback_notice"),
+            })
+        except Exception as exc:
+            yield _sse("error", {"detail": str(exc)})
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

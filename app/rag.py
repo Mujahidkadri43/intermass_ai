@@ -4,6 +4,7 @@ import csv
 import io
 import math
 import re
+import sqlite3
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
@@ -33,7 +34,7 @@ def _tokenize(text: str) -> list[str]:
     return TOKEN_RE.findall(text.lower())
 
 
-def _chunk_text(text: str, chunk_size: int = 750, overlap: int = 120) -> list[str]:
+def _chunk_text(text: str, chunk_size: int = 1400, overlap: int = 200) -> list[str]:
     cleaned = re.sub(r"\n{3,}", "\n\n", text.strip())
     if not cleaned:
         return []
@@ -124,12 +125,17 @@ def _read_file_text(path: Path) -> str:
 
 
 class LocalRAGEngine:
-    """Zero-external-dependency TF-IDF RAG engine with strict department RBAC."""
+    """High-speed SQLite FTS5 + TF-IDF hybrid RAG engine with incremental file cache & department RBAC."""
 
     def __init__(self, kb_dir: Path = KNOWLEDGE_BASE_DIR) -> None:
         self.kb_dir = kb_dir
         self.chunks: list[DocumentChunk] = []
         self.idf: dict[str, float] = {}
+        self._file_cache: dict[str, tuple[float, int, list[DocumentChunk]]] = {}
+        self._fts_conn = sqlite3.connect(":memory:", check_same_thread=False)
+        self._fts_conn.execute(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS kb_fts USING fts5(doc_id UNINDEXED, department UNINDEXED, filename UNINDEXED, body, tokenize='porter unicode61')"
+        )
         self.rebuild_index()
 
     def rebuild_index(self) -> int:
@@ -137,6 +143,7 @@ class LocalRAGEngine:
         if not self.kb_dir.exists():
             self.kb_dir.mkdir(parents=True, exist_ok=True)
 
+        seen_keys: set[str] = set()
         for dept_dir in sorted(self.kb_dir.iterdir()):
             if not dept_dir.is_dir():
                 continue
@@ -144,20 +151,43 @@ class LocalRAGEngine:
             for file_path in sorted(dept_dir.rglob("*")):
                 if not file_path.is_file() or file_path.suffix.lower() not in SUPPORTED_EXTENSIONS:
                     continue
-                content = _read_file_text(file_path)
-                for idx, chunk in enumerate(_chunk_text(content)):
-                    toks = Counter(_tokenize(chunk))
-                    if toks:
-                        self.chunks.append(
-                            DocumentChunk(
-                                doc_id=f"{dept}/{file_path.name}#{idx + 1}",
-                                department=dept,
-                                filename=file_path.name,
-                                chunk_index=idx + 1,
-                                text=chunk,
-                                tokens=toks,
+                cache_key = str(file_path.resolve())
+                seen_keys.add(cache_key)
+                st = file_path.stat()
+                cached = self._file_cache.get(cache_key)
+                if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
+                    file_chunks = cached[2]
+                else:
+                    content = _read_file_text(file_path)
+                    file_chunks = []
+                    for idx, chunk in enumerate(_chunk_text(content)):
+                        toks = Counter(_tokenize(chunk))
+                        if toks:
+                            file_chunks.append(
+                                DocumentChunk(
+                                    doc_id=f"{dept}/{file_path.name}#{idx + 1}",
+                                    department=dept,
+                                    filename=file_path.name,
+                                    chunk_index=idx + 1,
+                                    text=chunk,
+                                    tokens=toks,
+                                )
                             )
-                        )
+                    self._file_cache[cache_key] = (st.st_mtime, st.st_size, file_chunks)
+                self.chunks.extend(file_chunks)
+
+        # Prune deleted files from cache
+        for stale in list(self._file_cache.keys()):
+            if stale not in seen_keys:
+                self._file_cache.pop(stale, None)
+
+        # Refresh in-memory FTS5 index
+        self._fts_conn.execute("DELETE FROM kb_fts")
+        self._fts_conn.executemany(
+            "INSERT INTO kb_fts (doc_id, department, filename, body) VALUES (?, ?, ?, ?)",
+            [(c.doc_id, c.department, c.filename, c.text) for c in self.chunks],
+        )
+        self._fts_conn.commit()
 
         doc_freq: Counter[str] = Counter()
         for chunk in self.chunks:
@@ -187,30 +217,69 @@ class LocalRAGEngine:
             return 0.0
         return dot / (math.sqrt(q_norm) * math.sqrt(c_norm))
 
-    def search(self, query: str, department_id: str, top_k: int = 4, min_score: float = 0.12) -> list[dict]:
+    def search(self, query: str, department_id: str, top_k: int = 5, min_score: float = 0.10) -> list[dict]:
         dept_cfg = DEPARTMENTS.get(department_id)
         if not dept_cfg:
             raise ValueError(f"Unknown department: {department_id}")
 
-        allowed: Iterable[str] = set(dept_cfg.allowed_kb_folders)
-        q_counts = Counter(_tokenize(query))
-        scored: list[tuple[float, DocumentChunk]] = []
+        allowed = list(set(dept_cfg.allowed_kb_folders))
+        tokens = _tokenize(query)
+        results: list[dict] = []
+        seen_doc_ids: set[str] = set()
 
+        # Fast FTS5 BM25 pass first
+        if tokens and allowed:
+            fts_terms = " OR ".join(dict.fromkeys(tokens[:16]))
+            placeholders = ",".join("?" for _ in allowed)
+            try:
+                rows = self._fts_conn.execute(
+                    f"""
+                    SELECT doc_id, department, filename, body, bm25(kb_fts) AS rank
+                    FROM kb_fts
+                    WHERE kb_fts MATCH ? AND department IN ({placeholders})
+                    ORDER BY rank ASC
+                    LIMIT ?
+                    """,
+                    (fts_terms, *allowed, top_k),
+                ).fetchall()
+                for doc_id, dept, fname, body, rank in rows:
+                    score = round(1.0 / (1.0 + abs(float(rank or 0.0))), 4)
+                    results.append(
+                        {
+                            "doc_id": doc_id,
+                            "department": dept,
+                            "filename": fname,
+                            "score": score,
+                            "excerpt": body,
+                        }
+                    )
+                    seen_doc_ids.add(doc_id)
+            except sqlite3.OperationalError:
+                pass
+
+        if len(results) >= top_k:
+            return results[:top_k]
+
+        # TF-IDF fallback for remaining slots
+        allowed_set = set(allowed)
+        q_counts = Counter(tokens)
+        scored: list[tuple[float, DocumentChunk]] = []
         for chunk in self.chunks:
-            if chunk.department not in allowed:
+            if chunk.department not in allowed_set or chunk.doc_id in seen_doc_ids:
                 continue
             score = self._cosine_score(q_counts, chunk)
             if score >= min_score:
                 scored.append((score, chunk))
 
         scored.sort(key=lambda item: item[0], reverse=True)
-        return [
-            {
-                "doc_id": chunk.doc_id,
-                "department": chunk.department,
-                "filename": chunk.filename,
-                "score": round(score, 4),
-                "excerpt": chunk.text,
-            }
-            for score, chunk in scored[:top_k]
-        ]
+        for score, chunk in scored[: top_k - len(results)]:
+            results.append(
+                {
+                    "doc_id": chunk.doc_id,
+                    "department": chunk.department,
+                    "filename": chunk.filename,
+                    "score": round(score, 4),
+                    "excerpt": chunk.text,
+                }
+            )
+        return results

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Any
+import json
+from typing import Any, AsyncIterator
 
 import httpx
 
@@ -15,6 +16,19 @@ from app.database import (
 
 # Published per-1M-token USD rates for known paid models (input, output).
 # Free models (:free, openrouter/free, ollama, etc.) and unverified custom models record $0.00.
+
+_SHARED_HTTP_CLIENT: httpx.AsyncClient | None = None
+
+
+def get_shared_http_client() -> httpx.AsyncClient:
+    global _SHARED_HTTP_CLIENT
+    if _SHARED_HTTP_CLIENT is None or _SHARED_HTTP_CLIENT.is_closed:
+        _SHARED_HTTP_CLIENT = httpx.AsyncClient(
+            timeout=httpx.Timeout(90.0, connect=10.0),
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30.0),
+        )
+    return _SHARED_HTTP_CLIENT
+
 KNOWN_MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "google/gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-flash": (0.30, 2.50),
@@ -137,7 +151,8 @@ async def _call_single_provider(
         gemini_contents.append({"role": "user", "parts": user_parts})
 
         url = f"{endpoint}/models/{model}:generateContent"
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        client = get_shared_http_client()
+        if True:
             resp = await client.post(
                 url,
                 headers={"x-goog-api-key": api_key, "content-type": "application/json"},
@@ -186,7 +201,8 @@ async def _call_single_provider(
                 body["provider"] = {"zdr": True, "data_collection": "deny"}
 
         chat_url = endpoint if endpoint.endswith("/chat/completions") else f"{endpoint}/chat/completions"
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        client = get_shared_http_client()
+        if True:
             resp = await client.post(chat_url, headers=headers, json=body)
         if resp.status_code >= 400:
             raise ProviderCallError(
@@ -216,7 +232,8 @@ async def _call_single_provider(
             claude_messages = [*chat_messages, {"role": "user", "content": user_blocks}]
         else:
             claude_messages = [*chat_messages, {"role": "user", "content": augmented_prompt}]
-        async with httpx.AsyncClient(timeout=90.0) as client:
+        client = get_shared_http_client()
+        if True:
             resp = await client.post(
                 f"{endpoint}/messages" if not endpoint.endswith("/messages") else endpoint,
                 headers={"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
@@ -245,7 +262,8 @@ async def _call_single_provider(
         if image_attachments:
             user_msg["images"] = [img["b64"] for img in image_attachments[:3]]
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        async with httpx.AsyncClient(timeout=120.0) as client:
+        client = get_shared_http_client()
+        if True:
             resp = await client.post(
                 f"{endpoint}/api/chat",
                 headers=headers,
@@ -599,3 +617,247 @@ async def fetch_openrouter_live_quota() -> dict[str, Any] | None:
     except Exception:
         return None
     return None
+
+
+async def _stream_openai_compat(
+    provider: dict[str, Any],
+    model: str,
+    system_prompt: str,
+    augmented_prompt: str,
+    chat_messages: list[dict[str, Any]],
+    image_attachments: list[dict[str, str]],
+    enforce_zdr: bool = False,
+) -> AsyncIterator[dict[str, Any]]:
+    endpoint = (provider.get("api_endpoint") or "").strip().rstrip("/")
+    api_key = (provider.get("api_key") or "").strip()
+    protocol = (provider.get("protocol") or "openai_compat").strip().lower()
+
+    if image_attachments:
+        user_content: Any = [{"type": "text", "text": augmented_prompt}]
+        for img in image_attachments[:4]:
+            user_content.append({"type": "image_url", "image_url": {"url": f"data:{img['mime_type']};base64,{img['b64']}"}})
+    else:
+        user_content = augmented_prompt
+
+    messages_payload = [{"role": "system", "content": system_prompt}, *chat_messages, {"role": "user", "content": user_content}]
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    if protocol == "openrouter":
+        headers["HTTP-Referer"] = os.getenv("PUBLIC_BASE_URL", "https://ai.intermass.ae")
+        headers["X-Title"] = "Intermass AI Enterprise Portal"
+
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": messages_payload,
+        "temperature": 0.3,
+        "max_tokens": 2048,
+        "stream": True,
+    }
+    if protocol == "openrouter":
+        payload["stream_options"] = {"include_usage": True}
+        if enforce_zdr:
+            payload["provider"] = {"zdr": True, "data_collection": "deny"}
+
+    client = get_shared_http_client()
+    full_chunks: list[str] = []
+    used_model = model
+    pt = ct = tt = 0
+
+    async with client.stream("POST", f"{endpoint}/chat/completions", headers=headers, json=payload) as resp:
+        if resp.status_code >= 400:
+            err_body = (await resp.aread()).decode("utf-8", errors="ignore")[:260]
+            raise ProviderCallError(
+                f"{provider['name']} error ({resp.status_code}): {err_body}",
+                status_code=resp.status_code,
+                rate_limited=(resp.status_code == 429),
+            )
+        async for line in resp.aiter_lines():
+            if not line or not line.startswith("data:"):
+                continue
+            raw_data = line[5:].strip()
+            if raw_data == "[DONE]":
+                break
+            try:
+                evt = json.loads(raw_data)
+            except Exception:
+                continue
+            if evt.get("model"):
+                used_model = evt["model"]
+            usage = evt.get("usage")
+            if isinstance(usage, dict):
+                pt = int(usage.get("prompt_tokens") or pt)
+                ct = int(usage.get("completion_tokens") or ct)
+                tt = int(usage.get("total_tokens") or (pt + ct))
+            choices = evt.get("choices") or []
+            if choices:
+                delta = (choices[0].get("delta") or {}).get("content")
+                if delta:
+                    full_chunks.append(delta)
+                    yield {"type": "delta", "text": delta}
+
+    answer_text = "".join(full_chunks).strip() or "(Empty response)"
+    if tt == 0:
+        tt = pt + ct
+    yield {
+        "type": "provider_done",
+        "result": {
+            "answer": answer_text,
+            "used_model": used_model,
+            "prompt_tokens": pt,
+            "completion_tokens": ct,
+            "total_tokens": tt,
+        },
+    }
+
+
+async def route_chat_stream(
+    system_prompt: str,
+    user_query: str,
+    user_email: str,
+    rag_chunks: list[dict[str, Any]],
+    tool_result: dict[str, Any] | None = None,
+    web_results: list[dict[str, str]] | None = None,
+    history: list[dict[str, str]] | None = None,
+    attachments: list[dict[str, Any]] | None = None,
+    requested_provider_id: str | None = None,
+    requested_model: str | None = None,
+    is_confidential: bool = False,
+) -> AsyncIterator[dict[str, Any]]:
+    settings = get_app_settings()
+    all_provs = {p["id"]: p for p in list_providers(include_secret=True)}
+
+    primary_id = (requested_provider_id or "").strip() or settings.get("default_provider_id") or "openrouter"
+    if primary_id not in all_provs:
+        primary_id = "openrouter"
+
+    candidates: list[tuple[dict[str, Any], str]] = []
+    seen_ids: set[str] = set()
+    primary_prov = all_provs.get(primary_id)
+    if primary_prov and primary_prov["is_enabled"]:
+        chosen_model = (requested_model or "").strip() or primary_prov["default_model"]
+        candidates.append((primary_prov, chosen_model))
+        seen_ids.add(primary_id)
+
+    if settings.get("fallback_enabled"):
+        for fb_id in settings.get("fallback_order") or []:
+            if fb_id in seen_ids:
+                continue
+            fb_prov = all_provs.get(fb_id)
+            if fb_prov and fb_prov["is_enabled"] and fb_prov["has_api_key"]:
+                candidates.append((fb_prov, fb_prov["default_model"]))
+                seen_ids.add(fb_id)
+
+    requires_confidential = bool(is_confidential or attachments) and bool(settings.get("strict_confidential_mode"))
+    if requires_confidential:
+        approved_candidates = [(p, m) for (p, m) in candidates if p.get("approved_for_confidential")]
+        if not approved_candidates:
+            blocked_name = candidates[0][0]["name"] if candidates else primary_id
+            raise ProviderCallError(
+                f"Confidential Document Guard: '{blocked_name}' is not approved for confidential Intermass documents.",
+                status_code=403,
+            )
+        candidates = approved_candidates
+
+    configured_candidates = [(p, m) for (p, m) in candidates if p["has_api_key"]]
+    if not configured_candidates:
+        demo = _offline_demo_answer(attachments, rag_chunks, tool_result)
+        yield {"type": "delta", "text": demo["answer"]}
+        yield {"type": "done", "result": demo}
+        return
+
+    augmented_prompt, image_attachments = _build_prompt_and_images(
+        user_query=user_query,
+        rag_chunks=rag_chunks,
+        tool_result=tool_result,
+        web_results=web_results,
+        attachments=attachments,
+    )
+    chat_messages = _build_history(history)
+    first_provider_name = configured_candidates[0][0]["name"]
+    first_error_summary = ""
+
+    for idx, (prov, model) in enumerate(configured_candidates):
+        is_fallback = idx > 0
+        start_ts = time.perf_counter()
+        protocol = (prov.get("protocol") or "").lower()
+        try:
+            res: dict[str, Any] | None = None
+            if protocol in {"openrouter", "openai_compat"}:
+                async for ev in _stream_openai_compat(
+                    provider=prov,
+                    model=model,
+                    system_prompt=system_prompt,
+                    augmented_prompt=augmented_prompt,
+                    chat_messages=chat_messages,
+                    image_attachments=image_attachments,
+                    enforce_zdr=requires_confidential,
+                ):
+                    if ev["type"] == "delta":
+                        yield ev
+                    elif ev["type"] == "provider_done":
+                        res = ev["result"]
+            else:
+                res = await _call_single_provider(
+                    provider=prov,
+                    model=model,
+                    system_prompt=system_prompt,
+                    augmented_prompt=augmented_prompt,
+                    chat_messages=chat_messages,
+                    image_attachments=image_attachments,
+                    enforce_zdr=requires_confidential,
+                )
+                yield {"type": "delta", "text": res["answer"]}
+
+            assert res is not None
+            latency_ms = int((time.perf_counter() - start_ts) * 1000)
+            cost = estimate_cost_usd(prov["id"], res["used_model"], res["prompt_tokens"], res["completion_tokens"])
+            log_api_usage(
+                provider_id=prov["id"],
+                provider_name=prov["name"],
+                model=res["used_model"],
+                user_email=user_email,
+                status="success",
+                prompt_tokens=res["prompt_tokens"],
+                completion_tokens=res["completion_tokens"],
+                total_tokens=res["total_tokens"],
+                estimated_cost_usd=cost,
+                fallback_used=is_fallback,
+                latency_ms=latency_ms,
+            )
+            notice = None
+            if is_fallback:
+                notice = f"{first_provider_name} was unavailable ({first_error_summary}) — automatically completed via {prov['name']} ({res['used_model']})."
+            yield {
+                "type": "done",
+                "result": {
+                    "provider": f"{prov['name']} ({res['used_model']})",
+                    "provider_id": prov["id"],
+                    "model": res["used_model"],
+                    "answer": res["answer"],
+                    "fallback_used": is_fallback,
+                    "fallback_notice": notice,
+                    "prompt_tokens": res["prompt_tokens"],
+                    "completion_tokens": res["completion_tokens"],
+                    "total_tokens": res["total_tokens"],
+                    "estimated_cost_usd": cost,
+                },
+            }
+            return
+        except Exception as exc:
+            err_msg = str(exc)
+            if idx == 0:
+                first_error_summary = f"HTTP {getattr(exc, 'status_code', 502)}"
+            log_api_usage(
+                provider_id=prov["id"],
+                provider_name=prov["name"],
+                model=model,
+                user_email=user_email,
+                status="error",
+                error_message=err_msg[:300],
+                fallback_used=is_fallback,
+                latency_ms=int((time.perf_counter() - start_ts) * 1000),
+            )
+            if idx == len(configured_candidates) - 1:
+                raise ProviderCallError(
+                    f"All configured AI providers failed. Primary ({first_provider_name}): {err_msg}",
+                    status_code=getattr(exc, "status_code", 502),
+                ) from exc

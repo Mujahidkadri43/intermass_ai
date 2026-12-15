@@ -1669,7 +1669,7 @@
       showThinking(attachedCopy.length ? 'Analyzing attached document(s)...' : 'Intermass AI is thinking...');
 
       try {
-        const res = await fetch('/api/chat', {
+        const res = await fetch('/api/chat/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1681,20 +1681,75 @@
             model: document.getElementById('chatModelSelect').value || null
           })
         });
-        const rawText = await res.text();
-        let data;
-        try { data = JSON.parse(rawText); } catch { throw new Error(rawText || `Server error (${res.status})`); }
-        if (!res.ok) throw new Error(data.detail || 'Request failed');
+        if (!res.ok || !res.body) {
+          const rawText = await res.text();
+          let errJson = {};
+          try { errJson = JSON.parse(rawText); } catch {}
+          throw new Error(errJson.detail || rawText || `Server error (${res.status})`);
+        }
 
-        activeConversationId = data.conversation_id;
-        hideThinking();
-        appendMessageDOM({
-          role: 'assistant',
-          text: data.answer,
-          sources: data.sources,
-          tool_result: data.tool_result,
-          fallback_notice: data.fallback_notice || null
-        });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamedText = '';
+        let streamBubble = null;
+        let finalPayload = null;
+        let streamError = null;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            let evtName = 'message';
+            let dataStr = '';
+            for (const line of frame.split('\n')) {
+              if (line.startsWith('event:')) evtName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+            }
+            if (!dataStr) continue;
+            let payload;
+            try { payload = JSON.parse(dataStr); } catch { continue; }
+            if (evtName === 'meta' && payload.conversation_id) {
+              activeConversationId = payload.conversation_id;
+            } else if (evtName === 'delta' && payload.text) {
+              if (!streamBubble) {
+                hideThinking();
+                appendMessageDOM({ role: 'assistant', text: '' });
+                const allBubbles = document.querySelectorAll('#chatContainer .msg-row.assistant .msg-bubble');
+                streamBubble = allBubbles[allBubbles.length - 1] || null;
+              }
+              streamedText += payload.text;
+              if (streamBubble) {
+                streamBubble.innerHTML = renderMarkdown(streamedText);
+                const chatBox = document.getElementById('chatContainer');
+                chatBox.scrollTop = chatBox.scrollHeight;
+              }
+            } else if (evtName === 'done') {
+              finalPayload = payload;
+            } else if (evtName === 'error') {
+              streamError = payload.detail || 'Streaming error';
+            }
+          }
+        }
+
+        if (streamError) throw new Error(streamError);
+        if (finalPayload) {
+          activeConversationId = finalPayload.conversation_id || activeConversationId;
+          hideThinking();
+          if (streamBubble) {
+            streamBubble.closest('.msg-row')?.remove();
+          }
+          appendMessageDOM({
+            role: 'assistant',
+            text: finalPayload.answer || streamedText,
+            sources: finalPayload.sources,
+            tool_result: finalPayload.tool_result,
+            fallback_notice: finalPayload.fallback_notice || null
+          });
+        }
         await refreshConversations();
       } catch (err) {
         hideThinking();
