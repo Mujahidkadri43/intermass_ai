@@ -35,7 +35,7 @@ from app.auth import (
     verify_session,
 )
 from app.cloud_sync import add_sync_source, get_sync_status, list_sync_sources, remove_sync_source, sync_all_sources
-from app.config import AUDIT_LOG_PATH, BASE_DIR, DEPARTMENTS, KNOWLEDGE_BASE_DIR, get_llm_provider
+from app.config import AUDIT_LOG_PATH, BASE_DIR, DEPARTMENTS, KNOWLEDGE_BASE_DIR
 from app.database import (
     add_message,
     bind_attachments_to_conversation,
@@ -44,34 +44,46 @@ from app.database import (
     delete_all_conversations,
     delete_attachment,
     delete_conversation,
+    delete_provider,
+    get_app_settings,
     get_attachments_for_conversation,
     get_conversation,
+    get_provider,
+    get_usage_summary,
     get_user_by_email,
+    get_user_by_id,
     init_db,
     list_conversations,
+    list_providers,
     mark_user_verified,
     rename_conversation,
     save_attachment,
     set_reset_code,
     set_verification_code,
+    update_app_settings,
     update_user_password,
+    upsert_provider,
 )
 from app.document_processor import process_uploaded_file
 from app.image_gen import generate_ai_image
-from app.llm_client import generate_answer
-from app.mcp_bridge import execute_mcp_tool, list_tools_for_department
+from app.mcp_bridge import execute_mcp_tool
+from app.provider_router import (
+    ProviderCallError,
+    fetch_openrouter_live_quota,
+    route_chat_request,
+    test_provider_connection,
+)
 from app.rag import SUPPORTED_EXTENSIONS, LocalRAGEngine
 from app.url_ingestor import fetch_and_save_url, sync_url_or_folder
 
 load_dotenv()
 init_db()
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "4.0.0"
 rag_engine = LocalRAGEngine()
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_INDEX = STATIC_DIR / "index.html"
 ASSETS_DIR = STATIC_DIR / "assets"
-ENV_PATH = BASE_DIR / ".env"
 
 URL_IN_CHAT_RE = re.compile(r"https?://[^\s<>\"']+")
 IMAGE_GEN_RE = re.compile(
@@ -109,6 +121,17 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Intermass AI Portal", version=APP_VERSION, lifespan=_lifespan)
+
+
+# ---- RBAC Dependency ----
+def require_admin_user(user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
+    db_user = get_user_by_id(user["user_id"])
+    if not db_user or not db_user.get("is_admin"):
+        raise HTTPException(
+            status_code=403,
+            detail="Administrator privileges are required to view or manage AI API settings.",
+        )
+    return {**user, "is_admin": True}
 
 
 # ---- Request Schemas ----
@@ -154,12 +177,9 @@ class ChatRequest(BaseModel):
     department: str = Field("bim")
     conversation_id: str | None = None
     attachment_ids: list[str] = Field(default_factory=list)
-
-
-class IngestRequest(BaseModel):
-    department: str
-    filename: str = Field(..., min_length=1)
-    content: str = Field(..., min_length=1)
+    provider_id: str | None = None
+    model: str | None = None
+    is_confidential: bool = False
 
 
 class UploadBase64Request(BaseModel):
@@ -180,14 +200,47 @@ class SyncSourceRequest(BaseModel):
     label: str = ""
 
 
-class SettingsRequest(BaseModel):
-    provider: str = Field("gemini")
-    gemini_api_key: str | None = None
-    gemini_model: str = Field("gemini-2.5-flash")
-    gemini_image_model: str = Field("gemini-2.5-flash-image")
-    openrouter_api_key: str | None = None
-    openrouter_model: str = Field("openrouter/free")
-    admin_pin: str | None = None
+class ProviderModelItem(BaseModel):
+    id: str = Field(..., min_length=1)
+    name: str = Field(..., min_length=1)
+    capabilities: list[str] = Field(default_factory=lambda: ["text"])
+    free: bool = False
+
+
+class ProviderCreateRequest(BaseModel):
+    id: str = Field(..., min_length=2, max_length=48, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str = Field(..., min_length=2, max_length=80)
+    protocol: str = Field("openai_compat")
+    api_endpoint: str = Field(..., min_length=8)
+    api_key: str | None = None
+    default_model: str = Field(..., min_length=1)
+    models: list[ProviderModelItem] = Field(default_factory=list)
+    is_enabled: bool = True
+    approved_for_confidential: bool = False
+    tier_type: str = Field("custom")
+    privacy_policy_note: str = ""
+
+
+class ProviderUpdateRequest(BaseModel):
+    name: str | None = None
+    protocol: str | None = None
+    api_endpoint: str | None = None
+    api_key: str | None = None
+    default_model: str | None = None
+    models: list[ProviderModelItem] | None = None
+    is_enabled: bool | None = None
+    approved_for_confidential: bool | None = None
+    tier_type: str | None = None
+    privacy_policy_note: str | None = None
+
+
+class AdminSettingsUpdateRequest(BaseModel):
+    default_provider_id: str | None = None
+    fallback_enabled: bool | None = None
+    fallback_order: list[str] | None = None
+    strict_confidential_mode: bool | None = None
+    monthly_budget_usd: float | None = None
+    alert_threshold_pct: int | None = None
 
 
 # ---- Helpers ----
@@ -210,37 +263,6 @@ def _set_session_cookie(response: Response, token: str, request: Request) -> Non
         samesite="lax",
         secure=is_https,
     )
-
-
-def _mask_secret(secret: str) -> str:
-    s = secret.strip()
-    if not s:
-        return ""
-    if len(s) <= 8:
-        return "*" * len(s)
-    return f"{s[:4]}...{s[-4:]}"
-
-
-def _persist_env_updates(updates: dict[str, str]) -> None:
-    lines: list[str] = []
-    if ENV_PATH.exists():
-        raw = ENV_PATH.read_text(encoding="utf-8-sig", errors="ignore")
-        lines = raw.splitlines()
-    remaining = dict(updates)
-    new_lines: list[str] = []
-    for line in lines:
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in line:
-            new_lines.append(line)
-            continue
-        key = line.split("=", 1)[0].strip()
-        if key in remaining:
-            new_lines.append(f"{key}={remaining.pop(key)}")
-        else:
-            new_lines.append(line)
-    for key, val in remaining.items():
-        new_lines.append(f"{key}={val}")
-    ENV_PATH.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
 
 
 def _write_audit_log(entry: dict[str, Any]) -> None:
@@ -266,11 +288,12 @@ def get_asset(asset_name: str) -> FileResponse:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
+    settings = get_app_settings()
     return {
         "status": "ok",
         "version": APP_VERSION,
         "indexed_chunks": len(rag_engine.chunks),
-        "provider": get_llm_provider(),
+        "default_provider": settings.get("default_provider_id", "openrouter"),
         "required_domain": REQUIRED_EMAIL_DOMAIN,
     }
 
@@ -279,13 +302,19 @@ def health() -> dict[str, Any]:
 @app.get("/api/auth/me")
 def auth_me(request: Request) -> dict[str, Any]:
     user = get_current_user(request)
+    db_user = get_user_by_id(user["user_id"]) if user and user.get("user_id") else None
     return {
-        "authenticated": bool(user),
+        "authenticated": bool(db_user),
         "required_domain": REQUIRED_EMAIL_DOMAIN,
         "microsoft_sso_enabled": is_microsoft_sso_enabled(),
         "user": (
-            {"id": user["user_id"], "email": user["email"], "name": user.get("name", user["email"])}
-            if user
+            {
+                "id": db_user["id"],
+                "email": db_user["email"],
+                "name": db_user["full_name"],
+                "is_admin": bool(db_user["is_admin"]),
+            }
+            if db_user
             else None
         ),
     }
@@ -350,7 +379,7 @@ def verify_email(req: VerifyEmailRequest, request: Request, response: Response) 
     _set_session_cookie(response, token, request)
     return {
         "status": "verified",
-        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"]},
+        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"], "is_admin": bool(user["is_admin"])},
     }
 
 
@@ -379,7 +408,7 @@ def login(req: LoginRequest, request: Request, response: Response) -> dict[str, 
     _set_session_cookie(response, token, request)
     return {
         "status": "ok",
-        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"]},
+        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"], "is_admin": bool(user["is_admin"])},
     }
 
 
@@ -511,6 +540,194 @@ async def microsoft_callback(
     return resp
 
 
+# ---- Employee-Safe AI Provider List (Zero Keys Exposed) ----
+@app.get("/api/providers/available")
+def api_available_providers(_user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
+    settings = get_app_settings()
+    default_id = str(settings.get("default_provider_id") or "openrouter")
+    enabled = list_providers(include_secret=False, only_enabled=True)
+    safe_list = [
+        {
+            "id": p["id"],
+            "name": p["name"],
+            "default_model": p["default_model"],
+            "models": p["models"],
+            "approved_for_confidential": p["approved_for_confidential"],
+            "tier_type": p["tier_type"],
+            "has_api_key": p["has_api_key"],
+            "is_default": p["id"] == default_id,
+        }
+        for p in enabled
+    ]
+    return {
+        "default_provider_id": default_id,
+        "fallback_enabled": bool(settings.get("fallback_enabled", False)),
+        "strict_confidential_mode": bool(settings.get("strict_confidential_mode", False)),
+        "providers": safe_list,
+    }
+
+
+# ---- Admin-Only AI API Management & Monitoring ----
+@app.get("/api/admin/providers")
+def api_admin_list_providers(_admin: dict[str, Any] = Depends(require_admin_user)) -> dict[str, Any]:
+    return {
+        "settings": get_app_settings(),
+        "providers": list_providers(include_secret=False, only_enabled=False),
+    }
+
+
+@app.post("/api/admin/providers")
+def api_admin_create_provider(
+    req: ProviderCreateRequest,
+    admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    if req.protocol not in {"openrouter", "gemini", "openai_compat", "cloudflare", "claude", "ollama"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported protocol: {req.protocol}")
+    if get_provider(req.id):
+        raise HTTPException(status_code=409, detail=f"Provider ID '{req.id}' already exists.")
+    models_list = [m.model_dump() for m in req.models] or [
+        {"id": req.default_model, "name": req.default_model, "capabilities": ["text"], "free": False}
+    ]
+    saved = upsert_provider(
+        provider_id=req.id,
+        name=req.name,
+        protocol=req.protocol,
+        api_endpoint=req.api_endpoint,
+        default_model=req.default_model,
+        models=models_list,
+        api_key=req.api_key,
+        is_enabled=req.is_enabled,
+        approved_for_confidential=req.approved_for_confidential,
+        tier_type=req.tier_type,
+        privacy_policy_note=req.privacy_policy_note,
+    )
+    _write_audit_log({"action": "admin_create_provider", "admin": admin["email"], "provider_id": saved["id"]})
+    return saved
+
+
+@app.put("/api/admin/providers/{provider_id}")
+def api_admin_update_provider(
+    provider_id: str,
+    req: ProviderUpdateRequest,
+    admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    existing = get_provider(provider_id, include_secret=False)
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"Provider '{provider_id}' not found.")
+
+    settings = get_app_settings()
+    new_enabled = existing["is_enabled"] if req.is_enabled is None else req.is_enabled
+    if not new_enabled and settings.get("default_provider_id") == existing["id"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot disable the current global default provider. Select another global default first.",
+        )
+
+    models_list = [m.model_dump() for m in req.models] if req.models is not None else existing["models"]
+    saved = upsert_provider(
+        provider_id=existing["id"],
+        name=req.name if req.name is not None else existing["name"],
+        protocol=req.protocol if req.protocol is not None else existing["protocol"],
+        api_endpoint=req.api_endpoint if req.api_endpoint is not None else existing["api_endpoint"],
+        default_model=req.default_model if req.default_model is not None else existing["default_model"],
+        models=models_list,
+        api_key=req.api_key,
+        is_enabled=new_enabled,
+        approved_for_confidential=(
+            req.approved_for_confidential
+            if req.approved_for_confidential is not None
+            else existing["approved_for_confidential"]
+        ),
+        tier_type=req.tier_type if req.tier_type is not None else existing["tier_type"],
+        privacy_policy_note=(
+            req.privacy_policy_note if req.privacy_policy_note is not None else existing["privacy_policy_note"]
+        ),
+    )
+    _write_audit_log({"action": "admin_update_provider", "admin": admin["email"], "provider_id": saved["id"]})
+    return saved
+
+
+@app.delete("/api/admin/providers/{provider_id}")
+def api_admin_delete_provider(
+    provider_id: str,
+    admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, str]:
+    pid = provider_id.strip().lower()
+    settings = get_app_settings()
+    if settings.get("default_provider_id") == pid:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete the active global default provider. Change the global default provider first.",
+        )
+    if not delete_provider(pid):
+        raise HTTPException(status_code=404, detail=f"Provider '{pid}' not found.")
+    _write_audit_log({"action": "admin_delete_provider", "admin": admin["email"], "provider_id": pid})
+    return {"status": "deleted", "provider_id": pid}
+
+
+@app.post("/api/admin/providers/{provider_id}/test")
+async def api_admin_test_provider(
+    provider_id: str,
+    _admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    return await test_provider_connection(provider_id)
+
+
+@app.put("/api/admin/settings")
+def api_admin_update_settings(
+    req: AdminSettingsUpdateRequest,
+    admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    updates: dict[str, Any] = {}
+    if req.default_provider_id is not None:
+        pid = req.default_provider_id.strip().lower()
+        prov = get_provider(pid)
+        if not prov or not prov["is_enabled"]:
+            raise HTTPException(status_code=400, detail=f"Default provider '{pid}' must exist and be enabled.")
+        updates["default_provider_id"] = pid
+    if req.fallback_enabled is not None:
+        updates["fallback_enabled"] = req.fallback_enabled
+    if req.fallback_order is not None:
+        updates["fallback_order"] = [str(x).strip().lower() for x in req.fallback_order if str(x).strip()]
+    if req.strict_confidential_mode is not None:
+        updates["strict_confidential_mode"] = req.strict_confidential_mode
+    if req.monthly_budget_usd is not None:
+        updates["monthly_budget_usd"] = max(0.0, float(req.monthly_budget_usd))
+    if req.alert_threshold_pct is not None:
+        updates["alert_threshold_pct"] = max(1, min(100, int(req.alert_threshold_pct)))
+
+    saved = update_app_settings(updates)
+    _write_audit_log({"action": "admin_update_settings", "admin": admin["email"], "updates": list(updates.keys())})
+    return saved
+
+
+@app.get("/api/admin/usage")
+async def api_admin_usage(
+    period: str = "monthly",
+    _admin: dict[str, Any] = Depends(require_admin_user),
+) -> dict[str, Any]:
+    summary = get_usage_summary(period=period)
+    monthly = summary if period == "monthly" else get_usage_summary(period="monthly")
+    settings = get_app_settings()
+    budget = float(settings.get("monthly_budget_usd") or 0.0)
+    threshold_pct = int(settings.get("alert_threshold_pct") or 80)
+    monthly_spend = float(monthly["totals"]["estimated_cost_usd"])
+    pct_used = round((monthly_spend / budget) * 100.0, 1) if budget > 0 else 0.0
+
+    openrouter_quota = await fetch_openrouter_live_quota()
+    return {
+        **summary,
+        "budget": {
+            "monthly_budget_usd": budget,
+            "monthly_spend_usd": monthly_spend,
+            "alert_threshold_pct": threshold_pct,
+            "percent_used": pct_used,
+            "alert_triggered": bool(budget > 0 and pct_used >= threshold_pct),
+        },
+        "openrouter_quota": openrouter_quota,
+    }
+
+
 # ---- Conversations & Attachments (Strictly Private Per Authenticated User) ----
 @app.get("/api/conversations")
 def api_list_conversations(user: dict[str, Any] = Depends(require_authenticated_user)) -> list[dict[str, Any]]:
@@ -565,7 +782,7 @@ def api_upload_attachment_json(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    saved = save_attachment(
+    return save_attachment(
         user_id=user["user_id"],
         filename=processed["filename"],
         ext=processed["ext"],
@@ -577,7 +794,6 @@ def api_upload_attachment_json(
         summary_meta=processed["summary_meta"],
         conversation_id=req.conversation_id,
     )
-    return saved
 
 
 @app.delete("/api/attachments/{attachment_id}")
@@ -586,72 +802,10 @@ def api_delete_attachment(attachment_id: str, user: dict[str, Any] = Depends(req
     return {"status": "deleted"}
 
 
-# ---- Departments, Settings & Knowledge Base Sync ----
+# ---- Departments & Knowledge Base Sync ----
 @app.get("/api/departments")
 def get_departments(_user: dict[str, Any] = Depends(require_authenticated_user)) -> list[dict[str, Any]]:
     return [{"id": cfg.id, "name": cfg.name, "allowed_kb_folders": list(cfg.allowed_kb_folders)} for cfg in DEPARTMENTS.values()]
-
-
-@app.get("/api/settings")
-def get_settings(_user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-    return {
-        "provider": get_llm_provider(),
-        "has_gemini_key": bool(gemini_key),
-        "masked_gemini_key": _mask_secret(gemini_key),
-        "gemini_model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash",
-        "gemini_image_model": os.getenv("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip() or "gemini-2.5-flash-image",
-        "has_openrouter_key": bool(or_key),
-        "masked_openrouter_key": _mask_secret(or_key),
-        "openrouter_model": os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free",
-        "pin_required": bool(os.getenv("ADMIN_PIN", "").strip()),
-    }
-
-
-@app.post("/api/settings")
-def update_settings(req: SettingsRequest, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
-    expected_pin = os.getenv("ADMIN_PIN", "").strip()
-    if expected_pin and (req.admin_pin or "").strip() != expected_pin:
-        raise HTTPException(status_code=403, detail="Invalid Admin PIN.")
-
-    provider = req.provider.strip().lower()
-    if provider not in {"demo", "gemini", "openrouter", "ollama", "claude", "azure"}:
-        raise HTTPException(status_code=400, detail=f"Unsupported provider: {provider}")
-
-    updates: dict[str, str] = {
-        "LLM_PROVIDER": provider,
-        "GEMINI_MODEL": req.gemini_model.strip() or "gemini-2.5-flash",
-        "GEMINI_IMAGE_MODEL": req.gemini_image_model.strip() or "gemini-2.5-flash-image",
-        "OPENROUTER_MODEL": req.openrouter_model.strip() or "openrouter/free",
-    }
-    if req.gemini_api_key is not None and req.gemini_api_key.strip():
-        updates["GEMINI_API_KEY"] = req.gemini_api_key.strip()
-    if req.openrouter_api_key is not None and req.openrouter_api_key.strip():
-        updates["OPENROUTER_API_KEY"] = req.openrouter_api_key.strip()
-
-    for k, v in updates.items():
-        os.environ[k] = v
-
-    if provider == "gemini" and not os.getenv("GEMINI_API_KEY", "").strip():
-        raise HTTPException(status_code=400, detail="Please paste your Google AI Studio API key.")
-    if provider == "openrouter" and not os.getenv("OPENROUTER_API_KEY", "").strip():
-        raise HTTPException(status_code=400, detail="Please paste your OpenRouter API key.")
-
-    _persist_env_updates(updates)
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-    return {
-        "status": "saved",
-        "provider": provider,
-        "has_gemini_key": bool(gemini_key),
-        "masked_gemini_key": _mask_secret(gemini_key),
-        "gemini_model": os.environ["GEMINI_MODEL"],
-        "gemini_image_model": os.environ["GEMINI_IMAGE_MODEL"],
-        "has_openrouter_key": bool(or_key),
-        "masked_openrouter_key": _mask_secret(or_key),
-        "openrouter_model": os.environ["OPENROUTER_MODEL"],
-    }
 
 
 @app.get("/api/sync/sources")
@@ -731,7 +885,6 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
     effective_query = query_text or "Please analyze, summarize, and highlight key findings from the attached document(s)."
     user_id = user["user_id"]
 
-    # Resolve or create private conversation
     conv = get_conversation(user_id, req.conversation_id) if req.conversation_id else None
     if not conv:
         title_seed = query_text or "Document Analysis"
@@ -739,7 +892,6 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         conv["messages"] = []
     conv_id = conv["id"]
 
-    # Bind any newly uploaded attachments to this conversation
     if req.attachment_ids:
         bind_attachments_to_conversation(user_id, req.attachment_ids, conv_id)
 
@@ -757,10 +909,8 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         if a["id"] in set(req.attachment_ids)
     ]
 
-    # Build prior history from persisted conversation
     prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-10:]]
 
-    # Save user message
     add_message(
         conversation_id=conv_id,
         role="user",
@@ -768,7 +918,6 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         attachments=new_att_meta,
     )
 
-    # Check if explicit image generation request (when no documents are attached)
     if not req.attachment_ids and IMAGE_GEN_RE.search(effective_query):
         tool_result = await generate_ai_image(effective_query)
         if not tool_result.get("image_data_url") and not tool_result.get("svg"):
@@ -786,6 +935,8 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
             "sources": [],
             "attachments": new_att_meta,
             "tool_result": tool_result,
+            "fallback_used": False,
+            "fallback_notice": None,
         }
 
     rag_hits = rag_engine.search(effective_query, department_id=req.department, top_k=4)
@@ -806,14 +957,20 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
             web_results.append({"title": "Link Notice", "url": pasted_urls[0], "snippet": str(exc)})
 
     try:
-        llm_out = await generate_answer(
+        llm_out = await route_chat_request(
             system_prompt=dept_cfg.system_prompt,
             user_query=effective_query,
+            user_email=user["email"],
             rag_chunks=rag_hits,
             web_results=web_results,
             history=prior_history,
             attachments=all_attachments,
+            requested_provider_id=req.provider_id,
+            requested_model=req.model,
+            is_confidential=req.is_confidential,
         )
+    except ProviderCallError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -834,6 +991,7 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
             "attachments": [a["filename"] for a in new_att_meta],
             "sources": [h["doc_id"] for h in rag_hits],
             "provider": llm_out["provider"],
+            "fallback_used": llm_out["fallback_used"],
         }
     )
 
@@ -842,8 +1000,16 @@ async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenti
         "conversation_title": conv["title"],
         "department": dept_cfg.name,
         "provider": llm_out["provider"],
+        "provider_id": llm_out["provider_id"],
+        "model": llm_out["model"],
         "answer": llm_out["answer"],
         "sources": rag_hits,
         "attachments": new_att_meta,
         "tool_result": None,
+        "fallback_used": llm_out["fallback_used"],
+        "fallback_notice": llm_out["fallback_notice"],
+        "usage": {
+            "total_tokens": llm_out["total_tokens"],
+            "estimated_cost_usd": llm_out["estimated_cost_usd"],
+        },
     }
