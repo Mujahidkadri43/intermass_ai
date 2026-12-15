@@ -4,158 +4,336 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Intermass AI</title>
+  <link rel="icon" href="/static/assets/logo-emblem.jpg" />
   <style>
     :root {
       --bg-main: #ffffff;
-      --bg-sidebar: #f8fafc;
-      --bg-surface: #f1f5f9;
-      --bg-user: #eef2f6;
-      --bg-hover: #e2e8f0;
-      --text-primary: #0f172a;
-      --text-secondary: #475569;
-      --text-muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #0f3d5e;
-      --accent-soft: #e0f2fe;
-      --accent-text: #0369a1;
-      --shadow: 0 4px 24px rgba(15, 23, 42, 0.06);
-      --code-bg: #0f172a;
-      --code-text: #f8fafc;
+      --bg-sidebar: #f8f9fb;
+      --bg-surface: #f1f3f6;
+      --bg-card: #ffffff;
+      --bg-user: #f3f4f6;
+      --bg-hover: #eaecef;
+      --text-primary: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #9b1c24;
+      --accent-hover: #7f161d;
+      --accent-soft: #fdf2f2;
+      --accent-text: #9b1c24;
+      --shadow-sm: 0 1px 3px rgba(17, 24, 39, 0.06);
+      --shadow-md: 0 8px 30px rgba(17, 24, 39, 0.08);
+      --code-bg: #111827;
+      --code-text: #f9fafb;
+      --radius-lg: 18px;
+      --radius-xl: 24px;
     }
+
     [data-theme="dark"] {
       --bg-main: #131314;
-      --bg-sidebar: #1e1f20;
-      --bg-surface: #282a2c;
-      --bg-user: #282a2c;
-      --bg-hover: #333537;
-      --text-primary: #e3e3e3;
-      --text-secondary: #c4c7c5;
-      --text-muted: #8e918f;
-      --border: #333537;
-      --accent: #a8c7fa;
-      --accent-soft: #1b3252;
-      --accent-text: #a8c7fa;
-      --shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
-      --code-bg: #1e1f20;
-      --code-text: #e3e3e3;
+      --bg-sidebar: #1b1c1e;
+      --bg-surface: #252729;
+      --bg-card: #1e1f22;
+      --bg-user: #27292d;
+      --bg-hover: #2d3035;
+      --text-primary: #f3f4f6;
+      --text-secondary: #c7cbd1;
+      --text-muted: #9096a0;
+      --border: #2e3136;
+      --accent: #c9323b;
+      --accent-hover: #df434c;
+      --accent-soft: rgba(201, 50, 59, 0.16);
+      --accent-text: #f08087;
+      --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 12px 36px rgba(0, 0, 0, 0.45);
+      --code-bg: #1b1c1e;
+      --code-text: #f3f4f6;
     }
 
     * { box-sizing: border-box; }
     html, body {
       margin: 0; height: 100%;
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-main); color: var(--text-primary); overflow: hidden;
+      background: var(--bg-main); color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
     }
 
-    .app-shell { display: flex; height: 100vh; width: 100vw; }
-    .sidebar {
-      width: 276px; background: var(--bg-sidebar); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; padding: 16px 12px; flex-shrink: 0;
-    }
-    .sidebar.collapsed { width: 0; padding: 16px 0; overflow: hidden; border-right: none; }
-
-    .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; }
-    .brand-logo {
-      width: 30px; height: 30px; border-radius: 8px;
-      background: linear-gradient(135deg, #0f3d5e, #1d6fa5);
+    /* ================= DEDICATED LOGIN VIEW ================= */
+    .auth-screen {
+      min-height: 100vh; width: 100%;
       display: flex; align-items: center; justify-content: center;
-      color: #fff; font-weight: 700; font-size: 15px; flex-shrink: 0;
+      padding: 24px;
+      background: radial-gradient(circle at top right, var(--accent-soft), transparent 45%), var(--bg-sidebar);
     }
-    .brand-title { font-weight: 650; font-size: 15px; }
-    .brand-sub { font-size: 11px; color: var(--text-muted); }
+    .auth-card {
+      width: 100%; max-width: 440px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 34px 32px;
+      box-shadow: var(--shadow-md);
+    }
+    .auth-logo-wrap {
+      display: flex; justify-content: center; margin-bottom: 18px;
+    }
+    .auth-logo-box {
+      background: #ffffff; padding: 10px 16px; border-radius: 14px;
+      border: 1px solid #eceef2; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .auth-logo-box img {
+      height: 76px; width: auto; max-width: 100%; object-fit: contain; display: block;
+    }
+    .auth-title {
+      margin: 0 0 6px; font-size: 24px; font-weight: 700; text-align: center; letter-spacing: -0.02em;
+    }
+    .auth-sub {
+      margin: 0 0 22px; font-size: 13.5px; color: var(--text-muted); text-align: center; line-height: 1.5;
+    }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--bg-surface); padding: 4px; border-radius: 12px; margin-bottom: 18px;
+    }
+    .auth-tab {
+      border: none; background: transparent; color: var(--text-secondary);
+      padding: 8px 10px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .auth-tab.active {
+      background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-sm);
+    }
+    .field-label {
+      display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+      margin: 12px 0 6px;
+    }
+    .field-input {
+      width: 100%; padding: 11px 13px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--bg-main); color: var(--text-primary);
+      font-size: 14px; font-family: inherit; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .field-input:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .pw-wrap { position: relative; }
+    .pw-wrap .field-input { padding-right: 44px; }
+    .pw-toggle {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; padding: 4px 6px; font-size: 13px; border-radius: 6px;
+    }
+    .pw-toggle:hover { color: var(--text-primary); background: var(--bg-surface); }
+    .auth-row-between {
+      display: flex; align-items: center; justify-content: space-between; margin-top: 10px;
+    }
+    .link-btn {
+      border: none; background: transparent; color: var(--accent-text);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .primary-btn {
+      width: 100%; margin-top: 18px; padding: 12px 16px; border-radius: 12px;
+      border: none; background: var(--accent); color: #ffffff;
+      font-size: 14.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, transform 0.1s;
+    }
+    .primary-btn:hover { background: var(--accent-hover); }
+    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .ms-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary);
+      font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+    }
+    .ms-btn:hover { background: var(--bg-hover); }
+    .auth-divider {
+      display: flex; align-items: center; gap: 10px; margin: 16px 0;
+      font-size: 12px; color: var(--text-muted);
+    }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .alert-box {
+      margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; display: none;
+    }
+    .alert-box.error { display: block; background: rgba(220, 38, 38, 0.1); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25); }
+    .alert-box.success { display: block; background: rgba(22, 163, 74, 0.1); color: #15803d; border: 1px solid rgba(22, 163, 74, 0.25); }
+    [data-theme="dark"] .alert-box.error { color: #fca5a5; }
+    [data-theme="dark"] .alert-box.success { color: #86efac; }
+    .domain-note {
+      margin-top: 16px; text-align: center; font-size: 12px; color: var(--text-muted);
+    }
+
+    /* ================= MAIN APP SHELL ================= */
+    .app-shell { display: none; height: 100vh; width: 100vw; overflow: hidden; }
+    .app-shell.visible { display: flex; }
+
+    .sidebar {
+      width: 280px; background: var(--bg-sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 14px 12px; flex-shrink: 0;
+      transition: width 0.2s ease, padding 0.2s ease;
+    }
+    .sidebar.collapsed { width: 0; padding: 14px 0; overflow: hidden; border-right: none; }
+
+    .brand-bar {
+      display: flex; align-items: center; justify-content: center;
+      background: #ffffff; border: 1px solid #e7e9ee; border-radius: 12px;
+      padding: 9px 12px; margin-bottom: 14px;
+    }
+    .brand-bar img {
+      height: 28px; width: auto; max-width: 100%; object-fit: contain; display: block;
+    }
 
     .new-chat-btn {
-      display: flex; align-items: center; gap: 10px; width: 100%;
-      padding: 10px 14px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--bg-main); color: var(--text-primary); font-size: 13.5px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+      padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary);
+      font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-sm);
     }
     .new-chat-btn:hover { background: var(--bg-hover); }
 
-    .sidebar-header-row { display: flex; align-items: center; justify-content: space-between; padding: 16px 10px 6px; }
-    .sidebar-section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
-    .clear-btn { border: none; background: transparent; color: var(--text-muted); font-size: 11px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-    .clear-btn:hover { background: var(--bg-hover); color: #ef4444; }
-
-    .dept-select {
-      width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--bg-main); color: var(--text-primary); font-size: 13px; font-weight: 500; cursor: pointer;
+    .sidebar-section {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 8px 6px; font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
     }
-    .history-list { flex: 1; overflow-y: auto; margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
+    .dept-select {
+      width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 500;
+      outline: none; cursor: pointer;
+    }
+
+    .history-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
     .history-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 7px 8px 7px 10px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); cursor: pointer;
+      display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px;
+      border-radius: 10px; font-size: 13px; color: var(--text-secondary); cursor: pointer;
     }
     .history-item:hover, .history-item.active { background: var(--bg-hover); color: var(--text-primary); }
     .history-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .history-del { border: none; background: transparent; color: var(--text-muted); font-size: 13px; cursor: pointer; padding: 2px 6px; border-radius: 5px; opacity: 0.65; }
-    .history-del:hover { opacity: 1; color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+    .history-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+    .history-item:hover .history-actions, .history-item.active .history-actions { opacity: 1; }
+    .mini-icon-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      font-size: 12px; cursor: pointer; padding: 3px 5px; border-radius: 6px;
+    }
+    .mini-icon-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .mini-icon-btn.danger:hover { color: #dc2626; background: rgba(220, 38, 38, 0.12); }
 
-    .sidebar-footer { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .sidebar-footer {
+      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 8px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
     .sidebar-btn {
       display: flex; align-items: center; justify-content: space-between; width: 100%;
-      padding: 8px 10px; border-radius: 8px; border: none; background: transparent;
+      padding: 8px 10px; border-radius: 9px; border: none; background: transparent;
       color: var(--text-secondary); font-size: 13px; cursor: pointer;
     }
     .sidebar-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
-    .status-pill { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--text-muted); }
-    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex-shrink: 0; }
+    .user-card {
+      margin-top: 6px; padding: 8px 10px; border-radius: 10px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .user-meta { min-width: 0; }
+    .user-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-email { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .logout-btn {
+      border: none; background: transparent; color: var(--accent-text);
+      font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px; flex-shrink: 0;
+    }
+    .logout-btn:hover { background: var(--accent-soft); }
 
-    .main-area { flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; }
-    .topbar { height: 56px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    /* ================= MAIN CHAT AREA ================= */
+    .main-area {
+      flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; position: relative;
+    }
+    .topbar {
+      height: 58px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg-main);
+    }
     .topbar-left { display: flex; align-items: center; gap: 12px; }
     .icon-btn {
-      width: 34px; height: 34px; border-radius: 8px; border: none; background: transparent;
+      width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent;
       color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px;
     }
     .icon-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
-    .dept-badge { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-    .provider-pill { font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text); }
+    .topbar-logo-mobile {
+      display: none; background: #ffffff; padding: 4px 8px; border-radius: 8px; border: 1px solid #e5e7eb;
+    }
+    .topbar-logo-mobile img { height: 20px; display: block; object-fit: contain; }
+    .dept-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .status-chip {
+      font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
+    }
 
-    .chat-scroll { flex: 1; overflow-y: auto; padding: 12px 20px 24px; }
+    .chat-scroll { flex: 1; overflow-y: auto; padding: 24px 20px 28px; }
     .chat-container { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
 
-    .welcome-screen { max-width: 760px; margin: 7vh auto 0; text-align: left; padding: 0 12px; }
+    .welcome-screen {
+      max-width: 740px; margin: 6vh auto 0; text-align: center; padding: 0 12px;
+    }
+    .welcome-logo {
+      display: inline-flex; background: #ffffff; padding: 10px 18px; border-radius: 16px;
+      border: 1px solid #e7e9ee; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .welcome-logo img { height: 54px; width: auto; object-fit: contain; display: block; }
     .welcome-title {
-      font-size: 36px; font-weight: 600; letter-spacing: -0.025em; margin: 0 0 8px;
-      background: linear-gradient(90deg, #0f3d5e, #2563eb);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      font-size: 32px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 8px;
     }
-    [data-theme="dark"] .welcome-title {
-      background: linear-gradient(90deg, #a8c7fa, #60a5fa);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    .welcome-sub {
+      font-size: 15.5px; color: var(--text-muted); margin: 0 0 28px; line-height: 1.5;
     }
-    .welcome-sub { font-size: 17px; color: var(--text-muted); margin: 0 0 28px; }
-    .starter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .starter-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; text-align: left;
+    }
     .starter-card {
-      background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 14px;
-      padding: 14px 16px; text-align: left; cursor: pointer; color: var(--text-primary); font-size: 13.5px; line-height: 1.45;
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 15px 16px; cursor: pointer; color: var(--text-primary);
+      font-size: 13.5px; line-height: 1.45; transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
     }
-    .starter-card:hover { background: var(--bg-surface); border-color: var(--accent); }
-    .starter-card small { display: block; color: var(--text-muted); font-size: 11.5px; margin-bottom: 4px; font-weight: 600; }
+    .starter-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+    .starter-card small {
+      display: block; color: var(--accent-text); font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;
+    }
 
-    .msg-row { display: flex; gap: 14px; align-items: flex-start; }
+    /* ================= MESSAGES ================= */
+    .msg-row { display: flex; gap: 14px; align-items: flex-start; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
     .msg-row.user { justify-content: flex-end; }
+    .msg-user-wrap { max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
     .msg-bubble-user {
-      max-width: 78%; background: var(--bg-user); color: var(--text-primary);
-      padding: 12px 18px; border-radius: 20px 20px 4px 20px; font-size: 15px; line-height: 1.55; white-space: pre-wrap;
+      background: var(--bg-user); color: var(--text-primary);
+      padding: 12px 18px; border-radius: 20px 20px 6px 20px;
+      font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
     }
-    .assistant-avatar {
-      width: 30px; height: 30px; border-radius: 50%;
-      background: linear-gradient(135deg, #0f3d5e, #2563eb);
-      color: #fff; font-size: 13px; font-weight: 700;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px;
+    .msg-att-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .msg-att-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-secondary);
     }
-    .msg-assistant-body { flex: 1; min-width: 0; font-size: 15px; line-height: 1.65; }
-    .msg-assistant-body p { margin: 0 0 10px; }
-    .msg-assistant-body ul { margin: 6px 0 12px; padding-left: 20px; }
-    .msg-assistant-body code { background: var(--bg-surface); padding: 2px 6px; border-radius: 5px; font-size: 13px; }
-    .msg-assistant-body pre { background: var(--code-bg); color: var(--code-text); padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
 
-    .thinking-row { display: flex; gap: 14px; align-items: center; }
+    .assistant-avatar {
+      width: 32px; height: 32px; border-radius: 10px; background: #ffffff;
+      border: 1px solid #e5e7eb; padding: 3px; flex-shrink: 0; margin-top: 2px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .assistant-avatar img { width: 100%; height: 100%; object-fit: contain; }
+    .msg-assistant-body { flex: 1; min-width: 0; font-size: 15px; line-height: 1.68; color: var(--text-primary); }
+    .msg-assistant-body p { margin: 0 0 11px; }
+    .msg-assistant-body h3, .msg-assistant-body h4 { margin: 14px 0 8px; font-weight: 700; }
+    .msg-assistant-body ul, .msg-assistant-body ol { margin: 6px 0 12px; padding-left: 22px; }
+    .msg-assistant-body li { margin-bottom: 4px; }
+    .msg-assistant-body code { background: var(--bg-surface); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+    .msg-assistant-body pre { background: var(--code-bg); color: var(--code-text); padding: 14px; border-radius: 12px; overflow-x: auto; font-size: 13px; }
+    .msg-assistant-body table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+    .msg-assistant-body th, .msg-assistant-body td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    .msg-assistant-body th { background: var(--bg-surface); font-weight: 600; }
+
+    .sources-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .source-chip {
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
+      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
+    }
+
     .thinking-pill {
-      display: inline-flex; align-items: center; gap: 10px;
-      padding: 10px 16px; border-radius: 16px;
-      background: var(--bg-sidebar); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px;
+      border-radius: 16px; background: var(--bg-sidebar); border: 1px solid var(--border);
       font-size: 13.5px; color: var(--text-secondary);
     }
     .dots { display: inline-flex; gap: 4px; }
@@ -166,7 +344,7 @@
     .dots span:nth-child(2) { animation-delay: 0.2s; }
     .dots span:nth-child(3) { animation-delay: 0.4s; }
     @keyframes bounce {
-      0%, 80%, 100% { transform: scale(0.6); opacity: 0.45; }
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
       40% { transform: scale(1); opacity: 1; }
     }
 
@@ -179,149 +357,219 @@
     .dl-btn {
       padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--bg-main); color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
-      text-decoration: none;
     }
     .dl-btn:hover { border-color: var(--accent); color: var(--accent-text); }
 
-    .tool-card { margin-top: 10px; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 12.5px; }
-    .tool-card-header { font-weight: 600; color: var(--accent-text); margin-bottom: 6px; }
-    .sources-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-    .source-chip {
-      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
-      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
-      text-decoration: none;
+    /* ================= COMPOSER & DRAG-AND-DROP ================= */
+    .composer-wrap { padding: 10px 20px 18px; flex-shrink: 0; background: var(--bg-main); }
+    .composer-box {
+      max-width: 820px; margin: 0 auto;
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-xl); padding: 10px 14px 10px 14px;
+      box-shadow: var(--shadow-md); transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
     }
-    .source-chip.web { border-color: var(--accent); color: var(--accent-text); }
-
-    .composer-wrap { padding: 8px 20px 16px; flex-shrink: 0; }
-    .composer-box { max-width: 820px; margin: 0 auto; background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 24px; padding: 12px 16px 10px; box-shadow: var(--shadow); }
-    .composer-textarea { width: 100%; border: none; outline: none; resize: none; background: transparent; color: var(--text-primary); font-size: 15px; line-height: 1.5; max-height: 180px; font-family: inherit; }
-    .composer-toolbar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; }
-    .composer-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .tool-pill, .attach-btn, .web-toggle {
-      padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
-      background: var(--bg-main); color: var(--text-secondary); font-size: 12px; cursor: pointer;
+    .composer-box:focus-within { border-color: var(--accent); }
+    .composer-box.drag-over {
+      border-color: var(--accent); border-style: dashed; background: var(--accent-soft);
     }
-    .web-toggle.active { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
-    .send-btn { width: 36px; height: 36px; border-radius: 50%; border: none; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    [data-theme="dark"] .send-btn { color: #0f172a; }
-    .disclaimer { max-width: 820px; margin: 8px auto 0; text-align: center; font-size: 11px; color: var(--text-muted); }
 
-    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+    .att-preview-strip {
+      display: none; flex-wrap: wrap; gap: 8px; padding-bottom: 10px;
+      margin-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .att-preview-strip.has-items { display: flex; }
+    .att-card {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--bg-sidebar); border: 1px solid var(--border);
+      border-radius: 12px; padding: 7px 10px; max-width: 250px; position: relative;
+    }
+    .att-card.error { border-color: #dc2626; background: rgba(220, 38, 38, 0.08); }
+    .att-thumb {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      background: var(--bg-surface); display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: var(--accent-text); flex-shrink: 0;
+    }
+    .att-info { min-width: 0; flex: 1; }
+    .att-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .att-meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .att-progress { height: 3px; background: var(--border); border-radius: 99px; margin-top: 4px; overflow: hidden; }
+    .att-progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s ease; }
+    .att-remove {
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 6px; flex-shrink: 0;
+    }
+    .att-remove:hover { color: #dc2626; background: rgba(220, 38, 38, 0.12); }
+
+    .composer-row { display: flex; align-items: flex-end; gap: 10px; }
+    .paperclip-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: none;
+      background: transparent; color: var(--text-secondary);
+      cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .paperclip-btn:hover { background: var(--bg-surface); color: var(--accent-text); }
+    .composer-textarea {
+      flex: 1; border: none; outline: none; resize: none; background: transparent;
+      color: var(--text-primary); font-size: 15px; line-height: 1.5;
+      max-height: 180px; padding: 7px 2px; font-family: inherit;
+    }
+    .send-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: none;
+      background: var(--accent); color: #ffffff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .send-btn:hover { background: var(--accent-hover); }
+    .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .composer-hint {
+      max-width: 820px; margin: 7px auto 0; text-align: center;
+      font-size: 11.5px; color: var(--text-muted);
+    }
+
+    .drop-overlay {
+      display: none; position: absolute; inset: 0; z-index: 60;
+      background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px);
+      align-items: center; justify-content: center; padding: 24px; pointer-events: none;
+    }
+    .drop-overlay.visible { display: flex; }
+    .drop-overlay-card {
+      background: var(--bg-card); border: 2px dashed var(--accent); border-radius: 22px;
+      padding: 36px 48px; text-align: center; box-shadow: var(--shadow-md);
+    }
+    .drop-overlay-card h3 { margin: 8px 0 6px; font-size: 19px; }
+    .drop-overlay-card p { margin: 0; font-size: 13.5px; color: var(--text-muted); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(17, 24, 39, 0.55);
+      align-items: center; justify-content: center; z-index: 80; padding: 16px;
+    }
     .modal-backdrop.open { display: flex; }
-    .modal-card { background: var(--bg-main); border: 1px solid var(--border); border-radius: 16px; max-width: 520px; width: 100%; padding: 22px; box-shadow: var(--shadow); }
-    .modal-input, .modal-textarea { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-sidebar); color: var(--text-primary); font-family: inherit; font-size: 13.5px; }
-    .modal-textarea { min-height: 90px; resize: vertical; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
-    .btn-secondary { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--text-primary); cursor: pointer; }
-    .btn-primary { padding: 8px 16px; border-radius: 8px; border: none; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer; }
-    [data-theme="dark"] .btn-primary { color: #0f172a; }
-
-
-    .auth-overlay {
-      display: none; position: fixed; inset: 0; background: var(--bg-main);
-      z-index: 100; align-items: center; justify-content: center; padding: 20px;
+    .modal-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 18px;
+      max-width: 500px; width: 100%; padding: 24px; box-shadow: var(--shadow-md); max-height: 90vh; overflow-y: auto;
     }
-    .auth-overlay.open { display: flex; }
-    .auth-card {
-      width: 100%; max-width: 420px; background: var(--bg-sidebar); border: 1px solid var(--border);
-      border-radius: 20px; padding: 28px; box-shadow: var(--shadow);
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .btn-secondary {
+      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-primary); font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
-    .ms-btn {
-      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
-      padding: 11px 16px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--bg-main); color: var(--text-primary); font-size: 14px; font-weight: 600;
-      cursor: pointer; text-decoration: none;
+    .btn-secondary:hover { background: var(--bg-surface); }
+    .btn-primary {
+      padding: 9px 16px; border-radius: 10px; border: none;
+      background: var(--accent); color: #ffffff; font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
-    .ms-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
-    .auth-divider { display: flex; align-items: center; gap: 10px; margin: 16px 0; font-size: 12px; color: var(--text-muted); }
-    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-    .user-pill { display: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--text-secondary); background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; }
+    .btn-primary:hover { background: var(--accent-hover); }
 
-    @media (max-width: 760px) { .sidebar { position: fixed; z-index: 40; height: 100vh; } .starter-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) {
+      .sidebar { position: fixed; z-index: 50; height: 100vh; box-shadow: var(--shadow-md); }
+      .sidebar.collapsed { box-shadow: none; }
+      .topbar-logo-mobile { display: inline-flex; }
+      .starter-grid { grid-template-columns: 1fr; }
+      .msg-user-wrap { max-width: 90%; }
+    }
   </style>
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand">
-        <div class="brand-logo">IA</div>
-        <div>
-          <div class="brand-title">Intermass AI</div>
-          <div class="brand-sub">Engineering &amp; Contracting</div>
-        </div>
-      </div>
-
-      <button class="new-chat-btn" onclick="startNewChat()"><span>+</span> New chat</button>
-
-      <div class="sidebar-header-row"><span class="sidebar-section-label">Department (RBAC)</span></div>
-      <select class="dept-select" id="department"></select>
-
-      <div class="sidebar-header-row">
-        <span class="sidebar-section-label">Recent Chats</span>
-        <button class="clear-btn" onclick="clearAllChats()" title="Delete all chats">Clear all</button>
-      </div>
-      <div class="history-list" id="historyList"></div>
-
-      <div class="sidebar-footer">
-        <button class="sidebar-btn" onclick="openSettingsModal()"><span>AI Settings &amp; API Key</span><span>⚙️</span></button>
-        <button class="sidebar-btn" onclick="openKbModal()"><span>Upload File or Cloud Link</span><span>+</span></button>
-        <button class="sidebar-btn" onclick="toggleTheme()"><span>Toggle Dark / Light</span><span id="themeIcon">🌙</span></button>
-        <div class="user-pill" id="userPill">
-          <span id="userEmailLabel" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
-          <button onclick="logoutUser()" style="border:none;background:transparent;color:#ef4444;font-size:11.5px;font-weight:600;cursor:pointer">Sign out</button>
-        </div>
-        <div class="status-pill"><span class="status-dot"></span><span id="statusText">Connecting...</span></div>
-      </div>
-    </aside>
-
-    <section class="main-area">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn" onclick="toggleSidebar()" title="Toggle sidebar">☰</button>
-          <div class="dept-badge" id="activeDeptTitle">BIM &amp; Engineering</div>
-        </div>
-        <div><button class="provider-pill" id="providerPill" onclick="openSettingsModal()" style="border:none;cursor:pointer" title="Click to add Google AI Studio API Key or switch AI provider">Ready</button></div>
-      </header>
-
-      <div class="chat-scroll" id="chatScroll">
-        <div class="welcome-screen" id="welcomeScreen">
-          <h1 class="welcome-title">Hello, Intermass Team</h1>
-          <p class="welcome-sub">Private AI for BIM, Tendering, Project Controls, Site QA/QC &amp; Image / Graphic Design.</p>
-          <div class="starter-grid" id="starterGrid"></div>
-        </div>
-        <div class="chat-container" id="chatContainer" style="display:none"></div>
-      </div>
-
-      <div class="composer-wrap">
-        <div class="composer-box">
-          <textarea id="queryInput" class="composer-textarea" rows="1" placeholder="Ask Intermass AI anything, paste a link, or say 'create image of...'..." onkeydown="handleComposerKey(event)" oninput="autoResize(this)"></textarea>
-          <div class="composer-toolbar">
-            <div class="composer-left">
-              <button class="attach-btn" onclick="openKbModal()">+ Upload File / Link</button>
-              <button class="web-toggle" id="webToggleBtn" onclick="toggleWebSearch()" title="Enable live internet research">🌐 Web Search: OFF</button>
-              <select class="tool-pill" id="toolSelect"><option value="">No MCP tool</option></select>
-            </div>
-            <button class="send-btn" id="sendBtn" onclick="sendChat()" title="Send">↑</button>
-          </div>
-        </div>
-        <div class="disclaimer">Intermass AI is private &amp; audit-logged. Enable Web Search only for public research queries.</div>
-      </div>
-    </section>
-  </div>
-
-
-  <div class="auth-overlay" id="authOverlay">
+  <!-- ================= DEDICATED LOGIN PAGE ================= -->
+  <main class="auth-screen" id="authScreen">
     <div class="auth-card">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
-        <div class="brand-logo">IA</div>
-        <div>
-          <div style="font-weight:700;font-size:17px">Intermass AI</div>
-          <div style="font-size:12px;color:var(--text-muted)">Sign in with your Intermass Microsoft 365 account</div>
+      <div class="auth-logo-wrap">
+        <div class="auth-logo-box">
+          <img src="/static/assets/logo-emblem.jpg" alt="Intermass Engineering & Contracting LLC" />
         </div>
       </div>
+      <h1 class="auth-title">Welcome to Intermass AI</h1>
+      <p class="auth-sub" id="authSubtitle">Sign in with your verified <strong>@intermass.ae</strong> account to access your private AI workspace.</p>
 
-      <div id="msLoginWrap" style="display:none;margin-top:16px">
+      <div class="auth-tabs" id="authTabs">
+        <button type="button" class="auth-tab active" id="tabSignIn" onclick="switchAuthMode('login')">Sign In</button>
+        <button type="button" class="auth-tab" id="tabRegister" onclick="switchAuthMode('register')">Create Account</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <label class="field-label" for="loginEmail">Work Email</label>
+        <input id="loginEmail" type="email" class="field-input" placeholder="name@intermass.ae" required autocomplete="email" />
+
+        <label class="field-label" for="loginPassword">Password</label>
+        <div class="pw-wrap">
+          <input id="loginPassword" type="password" class="field-input" placeholder="Enter your password" required autocomplete="current-password" />
+          <button type="button" class="pw-toggle" onclick="togglePw('loginPassword', this)" aria-label="Show password">Show</button>
+        </div>
+
+        <div class="auth-row-between">
+          <span style="font-size:12px;color:var(--text-muted)">@intermass.ae only</span>
+          <button type="button" class="link-btn" onclick="switchAuthMode('forgot')">Forgot password?</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="loginSubmitBtn">Sign In</button>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" style="display:none" onsubmit="handleRegister(event)">
+        <label class="field-label" for="regName">Full Name</label>
+        <input id="regName" type="text" class="field-input" placeholder="e.g. Mujahid Kadri" required />
+
+        <label class="field-label" for="regEmail">Intermass Email</label>
+        <input id="regEmail" type="email" class="field-input" placeholder="name@intermass.ae" required autocomplete="email" />
+
+        <label class="field-label" for="regPassword">Password (min 8 characters)</label>
+        <div class="pw-wrap">
+          <input id="regPassword" type="password" class="field-input" placeholder="Create a strong password" minlength="8" required autocomplete="new-password" />
+          <button type="button" class="pw-toggle" onclick="togglePw('regPassword', this)">Show</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="regSubmitBtn">Create Account &amp; Verify Email</button>
+      </form>
+
+      <!-- VERIFY EMAIL FORM -->
+      <form id="verifyForm" style="display:none" onsubmit="handleVerifyEmail(event)">
+        <label class="field-label" for="verifyEmailInput">Intermass Email</label>
+        <input id="verifyEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <label class="field-label" for="verifyCodeInput">6-Digit Verification Code</label>
+        <input id="verifyCodeInput" type="text" class="field-input" placeholder="Enter 6-digit code" required />
+
+        <button type="submit" class="primary-btn" id="verifySubmitBtn">Verify &amp; Enter Intermass AI</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- FORGOT PASSWORD FORM -->
+      <form id="forgotForm" style="display:none" onsubmit="handleForgotPassword(event)">
+        <label class="field-label" for="forgotEmailInput">Intermass Email</label>
+        <input id="forgotEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <button type="submit" class="primary-btn" id="forgotSubmitBtn">Send Reset Code</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- RESET PASSWORD FORM -->
+      <form id="resetForm" style="display:none" onsubmit="handleResetPassword(event)">
+        <label class="field-label" for="resetEmailInput">Intermass Email</label>
+        <input id="resetEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <label class="field-label" for="resetCodeInput">Reset Code</label>
+        <input id="resetCodeInput" type="text" class="field-input" placeholder="Enter 6-digit reset code" required />
+
+        <label class="field-label" for="resetNewPassword">New Password (min 8 characters)</label>
+        <div class="pw-wrap">
+          <input id="resetNewPassword" type="password" class="field-input" placeholder="Enter new password" minlength="8" required />
+          <button type="button" class="pw-toggle" onclick="togglePw('resetNewPassword', this)">Show</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="resetSubmitBtn">Update Password</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <div id="msSsoSection" style="display:none">
+        <div class="auth-divider">or continue with Microsoft 365</div>
         <a href="/auth/microsoft/login" class="ms-btn">
           <svg width="18" height="18" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg">
             <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
@@ -333,108 +581,183 @@
         </a>
       </div>
 
-      <div id="authDivider" class="auth-divider" style="display:none">or sign in with work email</div>
-
-      <div id="passcodeLoginWrap" style="display:none">
-        <label style="display:block;font-size:12px;font-weight:600;margin-top:8px">Intermass Work Email</label>
-        <input id="loginEmail" type="email" class="modal-input" placeholder="name@intermass.ae" />
-        <label style="display:block;font-size:12px;font-weight:600;margin-top:10px">Team Passcode</label>
-        <input id="loginPasscode" type="password" class="modal-input" placeholder="Enter team passcode" onkeydown="if(event.key==='Enter')submitPasscodeLogin()" />
-        <div id="loginStatus" style="font-size:12.5px;color:#ef4444;margin-top:8px"></div>
-        <button class="btn-primary" style="width:100%;margin-top:12px;padding:10px" onclick="submitPasscodeLogin()">Sign In</button>
-      </div>
+      <div id="authAlert" class="alert-box"></div>
+      <div class="domain-note">Protected corporate portal &bull; Intermass Engineering &amp; Contracting LLC</div>
     </div>
+  </main>
+
+  <!-- ================= MAIN AI APPLICATION ================= -->
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-bar">
+        <img src="/static/assets/logo-wordmark.png" alt="Intermass" />
+      </div>
+
+      <button class="new-chat-btn" onclick="startNewChat()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New chat</span>
+      </button>
+
+      <div class="sidebar-section"><span>Department</span></div>
+      <select class="dept-select" id="department"></select>
+
+      <div class="sidebar-section">
+        <span>Conversations</span>
+        <button class="mini-icon-btn danger" onclick="clearAllChats()" title="Clear all chats">Clear</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-btn" onclick="openKbModal()"><span>Cloud Knowledge Sync</span><span>☁️</span></button>
+        <button class="sidebar-btn" onclick="openSettingsModal()"><span>AI Settings</span><span>⚙️</span></button>
+        <button class="sidebar-btn" onclick="toggleTheme()"><span>Appearance</span><span id="themeIcon">🌙</span></button>
+        <div class="user-card">
+          <div class="user-meta">
+            <div class="user-name" id="userNameLabel">Intermass User</div>
+            <div class="user-email" id="userEmailLabel">user@intermass.ae</div>
+          </div>
+          <button class="logout-btn" onclick="logoutUser()">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="main-area" id="mainDropZone">
+      <div class="drop-overlay" id="dropOverlay">
+        <div class="drop-overlay-card">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <h3>Drop files to attach</h3>
+          <p>PDF, Word, Excel, PowerPoint, Images (JPG, PNG, WEBP), CSV, TXT, JSON &amp; more</p>
+        </div>
+      </div>
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" onclick="toggleSidebar()" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="topbar-logo-mobile"><img src="/static/assets/logo-wordmark.png" alt="Intermass" /></div>
+          <div class="dept-title" id="activeDeptTitle">BIM &amp; Engineering</div>
+        </div>
+        <span class="status-chip" id="providerPill">Intermass AI</span>
+      </header>
+
+      <div class="chat-scroll" id="chatScroll">
+        <div class="welcome-screen" id="welcomeScreen">
+          <div class="welcome-logo">
+            <img src="/static/assets/logo-emblem.jpg" alt="Intermass AI" />
+          </div>
+          <h1 class="welcome-title" id="welcomeGreeting">How can I help you today?</h1>
+          <p class="welcome-sub">Ask anything or drag &amp; drop PDFs, Word, Excel, PowerPoint, or images directly into the box below.</p>
+          <div class="starter-grid">
+            <button class="starter-card" onclick="useStarter('Summarize the key findings, risks, and action items from the documents I upload.')">
+              <small>Document Summary</small>Summarize lengthy PDFs, reports, specs, or contracts with page references.
+            </button>
+            <button class="starter-card" onclick="useStarter('Analyze the uploaded Excel sheet and highlight totals, anomalies, and key trends.')">
+              <small>Excel &amp; BOQ Analysis</small>Extract and analyze quantities, tables, and sheets from Excel or CSV files.
+            </button>
+            <button class="starter-card" onclick="useStarter('Compare the attached documents and list every key difference in a clear table.')">
+              <small>Compare Documents</small>Compare revisions, specs vs. BOQ, or multiple uploaded files side by side.
+            </button>
+            <button class="starter-card" onclick="useStarter('Draft a clear, professional technical RFI based on our project standards.')">
+              <small>Engineering Drafting</small>Draft RFIs, technical submittals, emails, and executive summaries.
+            </button>
+          </div>
+        </div>
+        <div class="chat-container" id="chatContainer" style="display:none"></div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-box" id="composerBox">
+          <div class="att-preview-strip" id="attPreviewStrip"></div>
+          <div class="composer-row">
+            <input type="file" id="chatFileInput" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.json,.xml,.md,.html,.htm,.rtf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tiff,.tif" onchange="handleSelectedFiles(this.files)" />
+            <button type="button" class="paperclip-btn" onclick="document.getElementById('chatFileInput').click()" title="Attach documents or images" aria-label="Attach files">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+              </svg>
+            </button>
+            <textarea id="queryInput" class="composer-textarea" rows="1" placeholder="Ask Intermass AI anything, or drag & drop files here..." onkeydown="handleComposerKey(event)" oninput="autoResize(this)"></textarea>
+            <button type="button" class="send-btn" id="sendBtn" onclick="sendChat()" title="Send message" aria-label="Send message">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="composer-hint">Drag &amp; drop PDF, Word, Excel, PowerPoint, Images, CSV, or TXT directly into the chat &bull; Private @intermass.ae workspace</div>
+      </div>
+    </section>
   </div>
 
+  <!-- ================= CLOUD KNOWLEDGE SYNC MODAL ================= -->
   <div class="modal-backdrop" id="kbModal">
     <div class="modal-card">
-      <h3 style="margin:0 0 6px;font-size:17px">Feed Documents or Cloud Links</h3>
-      <p style="margin:0;font-size:13px;color:var(--text-muted)">
-        Add a Google Drive / OneDrive share link, upload a file, or paste text.
-      </p>
-
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">1. Paste Google Drive / OneDrive / Web Link</label>
-      <input id="kbUrlInput" class="modal-input" placeholder="https://drive.google.com/drive/folders/... or https://1drv.ms/..." />
-      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);margin-top:6px;cursor:pointer">
+      <h3 style="margin:0 0 6px;font-size:17px">Department Knowledge &amp; Cloud Auto-Sync</h3>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted)">Link a shared Google Drive folder or OneDrive/SharePoint file to keep your department knowledge base updated.</p>
+      <label class="field-label">Google Drive Folder / OneDrive File Link</label>
+      <input id="kbUrlInput" class="field-input" placeholder="https://drive.google.com/drive/folders/..." />
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-secondary);margin-top:8px;cursor:pointer">
         <input type="checkbox" id="kbAutoSyncCheck" checked />
-        <span>Save as permanent auto-sync folder/link (refreshes automatically)</span>
+        <span>Auto-sync updates every 15 minutes</span>
       </label>
-
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">2. Or Select Local File (PDF, Word, Excel, CSV, MD, TXT)</label>
-      <input type="file" id="kbFileInput" accept=".pdf,.docx,.xlsx,.csv,.md,.txt" class="modal-input" />
-
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">3. Or Paste Text Directly</label>
-      <input id="kbFilename" class="modal-input" placeholder="Optional filename (e.g. villa_tiling_sop.md)" />
-      <textarea id="kbContent" class="modal-textarea" placeholder="Paste SOP, checklist, or spec text here..."></textarea>
-
-
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
         <div style="display:flex;align-items:center;justify-content:space-between">
-          <span style="font-size:12px;font-weight:600">Permanent Auto-Sync Folders &amp; Links</span>
-          <button type="button" class="btn-secondary" style="padding:4px 10px;font-size:11.5px" onclick="syncAllNow()" id="syncNowBtn">🔄 Sync Now</button>
+          <span style="font-size:12.5px;font-weight:600">Active Sync Sources</span>
+          <button type="button" class="btn-secondary" style="padding:5px 10px;font-size:12px" onclick="syncAllNow()" id="syncNowBtn">Sync Now</button>
         </div>
-        <div id="syncSourcesList" style="margin-top:8px;max-height:110px;overflow-y:auto;font-size:12px;color:var(--text-muted)">Loading...</div>
+        <div id="syncSourcesList" style="margin-top:8px;max-height:120px;overflow-y:auto;font-size:12px;color:var(--text-muted)">Loading...</div>
       </div>
-      <div id="ingestStatus" style="font-size:12.5px;margin-top:8px;color:var(--accent-text)"></div>
+      <div id="ingestStatus" style="font-size:12.5px;margin-top:10px;color:var(--accent-text)"></div>
       <div class="modal-actions">
         <button class="btn-secondary" onclick="closeKbModal()">Close</button>
-        <button class="btn-primary" id="kbSubmitBtn" onclick="submitKb()">Index into AI</button>
+        <button class="btn-primary" id="kbSubmitBtn" onclick="submitKb()">Add &amp; Sync</button>
       </div>
     </div>
   </div>
 
-
+  <!-- ================= AI SETTINGS MODAL ================= -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-card">
-      <h3 style="margin:0 0 6px;font-size:17px">AI Provider &amp; Google AI Studio Key</h3>
-      <p style="margin:0;font-size:13px;color:var(--text-muted)">
-        Connect your <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--accent-text)">Google AI Studio API key</a> for Gemini Pro chat &amp; image generation. Saved locally in <code>.env</code>.
-      </p>
+      <h3 style="margin:0 0 6px;font-size:17px">AI Provider Settings</h3>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted)">Configure Google Gemini or OpenRouter. Protected by Admin PIN when configured.</p>
 
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Active AI Provider</label>
-      <select id="setProvider" class="modal-input">
+      <label class="field-label">Active AI Provider</label>
+      <select id="setProvider" class="field-input">
         <option value="gemini">Google Gemini</option>
         <option value="openrouter">OpenRouter (Free Models)</option>
-        <option value="ollama">Local Ollama (Offline)</option>
+        <option value="ollama">Local Ollama</option>
         <option value="claude">Anthropic Claude</option>
         <option value="azure">Azure OpenAI</option>
         <option value="demo">Offline Demo Mode</option>
       </select>
 
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Google AI Studio API Key (GEMINI_API_KEY)</label>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-        <input id="setGeminiKey" type="password" class="modal-input" style="margin-top:0;flex:1" placeholder="Paste AIza... key here" />
-        <button type="button" class="btn-secondary" onclick="toggleKeyVisibility()" id="toggleKeyBtn">Show</button>
-      </div>
+      <label class="field-label">Google AI Studio API Key (GEMINI_API_KEY)</label>
+      <input id="setGeminiKey" type="password" class="field-input" placeholder="Paste AIza... key (leave blank to keep)" />
       <div id="maskedKeyHint" style="font-size:11.5px;color:var(--text-muted);margin-top:4px"></div>
 
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Gemini Chat Model</label>
-      <select id="setGeminiModel" class="modal-input">
-        <option value="gemini-2.5-flash">gemini-2.5-flash (Fast &amp; Smart)</option>
-        <option value="gemini-2.5-pro">gemini-2.5-pro (Deep Reasoning)</option>
+      <label class="field-label">Gemini Chat Model</label>
+      <select id="setGeminiModel" class="field-input">
+        <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+        <option value="gemini-2.5-pro">gemini-2.5-pro</option>
         <option value="gemini-2.0-flash">gemini-2.0-flash</option>
       </select>
 
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Gemini Image Model</label>
-      <select id="setGeminiImageModel" class="modal-input">
-        <option value="gemini-2.5-flash-image">gemini-2.5-flash-image (Native Gemini Image)</option>
-        <option value="imagen-3.0-generate-002">imagen-3.0-generate-002 (Imagen 3)</option>
-      </select>
-
-
-
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">OpenRouter API Key (OPENROUTER_API_KEY)</label>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
-        <input id="setOpenRouterKey" type="password" class="modal-input" style="margin-top:0;flex:1" placeholder="Paste sk-or-v1-... key from openrouter.ai/keys" />
-      </div>
+      <label class="field-label">OpenRouter API Key (OPENROUTER_API_KEY)</label>
+      <input id="setOpenRouterKey" type="password" class="field-input" placeholder="Paste sk-or-v1-... key (leave blank to keep)" />
       <div id="maskedOrKeyHint" style="font-size:11.5px;color:var(--text-muted);margin-top:4px"></div>
 
-      <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">OpenRouter Model</label>
-      <input id="setOpenRouterModel" class="modal-input" placeholder="openrouter/free" value="openrouter/free" />
+      <label class="field-label">OpenRouter Model</label>
+      <input id="setOpenRouterModel" class="field-input" value="openrouter/free" />
+
       <div id="adminPinWrap" style="display:none">
-        <label style="display:block;font-size:12px;font-weight:600;margin-top:12px">Admin PIN (Required to change settings)</label>
-        <input id="setAdminPin" type="password" class="modal-input" placeholder="Enter Admin PIN" />
+        <label class="field-label">Admin PIN</label>
+        <input id="setAdminPin" type="password" class="field-input" placeholder="Enter Admin PIN" />
       </div>
+
       <div id="settingsStatus" style="font-size:12.5px;margin-top:10px;color:var(--accent-text)"></div>
       <div class="modal-actions">
         <button class="btn-secondary" onclick="closeSettingsModal()">Close</button>
@@ -444,56 +767,527 @@
   </div>
 
   <script>
+    let currentUser = null;
     let departmentsData = [];
-    let chats = JSON.parse(localStorage.getItem('intermass_chats') || '[]');
-    let activeChatId = null;
-    let webSearchEnabled = false;
-
-    const STARTERS = {
-      bim: [
-        { label: "AI Potential", text: "Explain your full potential and how you can help Intermass Engineering & Contracting LLC.", tool: "" },
-        { label: "Image Generator", text: "Create image of IM logo in sleek architectural gold and navy style", tool: "generate_image" },
-        { label: "Org Chart", text: "Create an Intermass Engineering organization chart graphic design.", tool: "create_graphic_design" },
-        { label: "BIM Audit", text: "Run a Revit QA/QC audit on project 3008-S420", tool: "audit_revit_model" }
-      ],
-      tendering_qs: [
-        { label: "AI Potential", text: "Explain how you help Tendering & QS teams at Intermass.", tool: "" },
-        { label: "Spec vs BOQ", text: "Check porcelain floor tiling BOQ item against wet-area specifications", tool: "check_boq_vs_spec" },
-        { label: "Quantities", text: "Extract door and window counts for tender verification", tool: "extract_schedule_quantities" },
-        { label: "Image Generator", text: "Create image of a modern commercial tower interior lobby", tool: "generate_image" }
-      ],
-      project_controls: [
-        { label: "AI Potential", text: "Explain what you can do for Project Controls and Management at Intermass.", tool: "" },
-        { label: "Draft RFI", text: "Draft an RFI for MEP duct clash with ceiling soffit", tool: "draft_rfi" },
-        { label: "Org Chart", text: "Create an Intermass organization chart graphic.", tool: "create_graphic_design" },
-        { label: "BEP Check", text: "What are our weekly ACC model federation requirements?", tool: "" }
-      ],
-      site_qaqc: [
-        { label: "AI Potential", text: "Explain how you support Site QA/QC and HSE engineers.", tool: "" },
-        { label: "Tiling Checklist", text: "What checks are required before porcelain tile installation in wet areas?", tool: "" },
-        { label: "Draft RFI", text: "Draft a site RFI for waterproofing detail clarification", tool: "draft_rfi" },
-        { label: "Image Generator", text: "Create image of a construction site safety poster with helmet and vest", tool: "generate_image" }
-      ],
-      management: [
-        { label: "AI Potential", text: "Explain your full potential and ROI across all Intermass departments.", tool: "" },
-        { label: "Org Chart", text: "Create an executive Intermass organization chart graphic.", tool: "create_graphic_design" },
-        { label: "Image Generator", text: "Create image of an innovative UAE engineering headquarters building", tool: "generate_image" },
-        { label: "BIM Audit", text: "Run a Revit QA/QC status audit for project 3008-S420", tool: "audit_revit_model" }
-      ]
-    };
+    let conversations = [];
+    let activeConversationId = null;
+    let pendingAttachments = []; // { localId, id, filename, ext, file_kind, summary_meta, previewUrl, status, progress, error }
 
     function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    function extractSvgsAndRender(text) {
+    function toggleTheme() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const next = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      document.getElementById('themeIcon').textContent = next === 'dark' ? '☀️' : '🌙';
+      localStorage.setItem('intermass_theme', next);
+    }
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('collapsed'); }
+    function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 180) + 'px'; }
+    function handleComposerKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
+
+    function togglePw(inputId, btn) {
+      const el = document.getElementById(inputId);
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+    }
+
+    function showAuthAlert(msg, type = 'error') {
+      const el = document.getElementById('authAlert');
+      el.textContent = msg;
+      el.className = `alert-box ${type}`;
+    }
+
+    function clearAuthAlert() {
+      const el = document.getElementById('authAlert');
+      el.textContent = '';
+      el.className = 'alert-box';
+    }
+
+    function switchAuthMode(mode) {
+      clearAuthAlert();
+      const forms = ['loginForm', 'registerForm', 'verifyForm', 'forgotForm', 'resetForm'];
+      forms.forEach(id => document.getElementById(id).style.display = 'none');
+      document.getElementById('authTabs').style.display = (mode === 'login' || mode === 'register') ? 'grid' : 'none';
+      document.getElementById('tabSignIn').classList.toggle('active', mode === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+
+      const map = { login: 'loginForm', register: 'registerForm', verify: 'verifyForm', forgot: 'forgotForm', reset: 'resetForm' };
+      document.getElementById(map[mode]).style.display = 'block';
+    }
+
+    function validateClientDomain(email) {
+      const clean = (email || '').trim().toLowerCase();
+      if (!clean.endsWith('@intermass.ae')) {
+        showAuthAlert('Access is restricted exclusively to official @intermass.ae email accounts.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      if (!validateClientDomain(email)) return;
+
+      const btn = document.getElementById('loginSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 403 && /verify/i.test(data.detail || '')) {
+            document.getElementById('verifyEmailInput').value = email;
+            switchAuthMode('verify');
+            showAuthAlert(data.detail, 'success');
+            return;
+          }
+          throw new Error(data.detail || 'Sign in failed.');
+        }
+        await enterApp(data.user);
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const full_name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      if (!validateClientDomain(email)) return;
+
+      const btn = document.getElementById('regSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_name, email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Registration failed.');
+        document.getElementById('verifyEmailInput').value = email;
+        if (data.verification_code_preview) {
+          document.getElementById('verifyCodeInput').value = data.verification_code_preview;
+        }
+        switchAuthMode('verify');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleVerifyEmail(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('verifyEmailInput').value.trim();
+      const code = document.getElementById('verifyCodeInput').value.trim();
+      const btn = document.getElementById('verifySubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Verification failed.');
+        await enterApp(data.user);
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleForgotPassword(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('forgotEmailInput').value.trim();
+      if (!validateClientDomain(email)) return;
+      const btn = document.getElementById('forgotSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not send reset code.');
+        document.getElementById('resetEmailInput').value = email;
+        if (data.reset_code_preview) {
+          document.getElementById('resetCodeInput').value = data.reset_code_preview;
+        }
+        switchAuthMode('reset');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleResetPassword(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('resetEmailInput').value.trim();
+      const code = document.getElementById('resetCodeInput').value.trim();
+      const new_password = document.getElementById('resetNewPassword').value;
+      const btn = document.getElementById('resetSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code, new_password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Reset failed.');
+        document.getElementById('loginEmail').value = email;
+        switchAuthMode('login');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logoutUser() {
+      await fetch('/auth/logout', { method: 'POST' });
+      currentUser = null;
+      activeConversationId = null;
+      pendingAttachments = [];
+      document.getElementById('appShell').classList.remove('visible');
+      document.getElementById('authScreen').style.display = 'flex';
+      switchAuthMode('login');
+    }
+
+    /* ================= APP INITIALIZATION ================= */
+    async function enterApp(user) {
+      currentUser = user;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appShell').classList.add('visible');
+      document.getElementById('userNameLabel').textContent = user.name || user.email.split('@')[0];
+      document.getElementById('userEmailLabel').textContent = user.email;
+      const firstName = (user.name || user.email.split('@')[0]).split(' ')[0];
+      document.getElementById('welcomeGreeting').textContent = `Hello, ${firstName}`;
+
+      const [health, depts] = await Promise.all([
+        fetch('/api/health').then(r => r.json()),
+        fetch('/api/departments').then(r => r.json())
+      ]);
+      document.getElementById('providerPill').textContent = health.provider ? `AI: ${health.provider}` : 'Intermass AI';
+
+      departmentsData = depts;
+      const deptSel = document.getElementById('department');
+      deptSel.innerHTML = '';
+      depts.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.name;
+        deptSel.appendChild(opt);
+      });
+      deptSel.onchange = () => {
+        const d = departmentsData.find(x => x.id === deptSel.value);
+        document.getElementById('activeDeptTitle').textContent = d ? d.name : 'Intermass AI';
+      };
+      deptSel.onchange();
+
+      await refreshConversations();
+      setupDragAndDrop();
+    }
+
+    async function refreshConversations() {
+      const res = await fetch('/api/conversations');
+      if (!res.ok) return;
+      conversations = await res.json();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      list.innerHTML = '';
+      if (!conversations.length) {
+        list.innerHTML = '<div style="padding:10px 8px;font-size:12.5px;color:var(--text-muted)">No saved chats yet</div>';
+        return;
+      }
+      conversations.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'history-item' + (c.id === activeConversationId ? ' active' : '');
+        row.onclick = () => loadConversation(c.id);
+
+        const title = document.createElement('span');
+        title.className = 'history-title';
+        title.textContent = c.title;
+
+        const actions = document.createElement('div');
+        actions.className = 'history-actions';
+
+        const ren = document.createElement('button');
+        ren.className = 'mini-icon-btn';
+        ren.textContent = '✎';
+        ren.title = 'Rename';
+        ren.onclick = async (e) => {
+          e.stopPropagation();
+          const next = prompt('Rename conversation:', c.title);
+          if (!next || !next.trim()) return;
+          await fetch(`/api/conversations/${c.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: next.trim() })
+          });
+          await refreshConversations();
+        };
+
+        const del = document.createElement('button');
+        del.className = 'mini-icon-btn danger';
+        del.textContent = '✕';
+        del.title = 'Delete';
+        del.onclick = async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/conversations/${c.id}`, { method: 'DELETE' });
+          if (activeConversationId === c.id) startNewChat();
+          await refreshConversations();
+        };
+
+        actions.appendChild(ren);
+        actions.appendChild(del);
+        row.appendChild(title);
+        row.appendChild(actions);
+        list.appendChild(row);
+      });
+    }
+
+    function startNewChat() {
+      activeConversationId = null;
+      document.getElementById('chatContainer').innerHTML = '';
+      document.getElementById('chatContainer').style.display = 'none';
+      document.getElementById('welcomeScreen').style.display = 'block';
+      renderHistory();
+    }
+
+    async function clearAllChats() {
+      if (!confirm('Delete all your saved conversations?')) return;
+      await fetch('/api/conversations', { method: 'DELETE' });
+      startNewChat();
+      await refreshConversations();
+    }
+
+    async function loadConversation(convId) {
+      const res = await fetch(`/api/conversations/${convId}`);
+      if (!res.ok) return;
+      const conv = await res.json();
+      activeConversationId = conv.id;
+      if (conv.department) {
+        document.getElementById('department').value = conv.department;
+        document.getElementById('department').onchange();
+      }
+      document.getElementById('welcomeScreen').style.display = 'none';
+      const container = document.getElementById('chatContainer');
+      container.style.display = 'flex';
+      container.innerHTML = '';
+      (conv.messages || []).forEach(m => appendMessageDOM(m));
+      renderHistory();
+    }
+
+    /* ================= DRAG-AND-DROP & MULTI-FILE UPLOAD ================= */
+    let dragCounter = 0;
+    let dndBound = false;
+
+    function setupDragAndDrop() {
+      if (dndBound) return;
+      dndBound = true;
+      const zone = document.getElementById('mainDropZone');
+      const overlay = document.getElementById('dropOverlay');
+      const composer = document.getElementById('composerBox');
+
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+        zone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); });
+      });
+
+      zone.addEventListener('dragenter', () => {
+        dragCounter++;
+        overlay.classList.add('visible');
+        composer.classList.add('drag-over');
+      });
+
+      zone.addEventListener('dragleave', () => {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) {
+          overlay.classList.remove('visible');
+          composer.classList.remove('drag-over');
+        }
+      });
+
+      zone.addEventListener('drop', (e) => {
+        dragCounter = 0;
+        overlay.classList.remove('visible');
+        composer.classList.remove('drag-over');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          handleSelectedFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve((reader.result || '').split(',')[1] || '');
+        reader.onerror = () => reject(new Error('Could not read file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    async function handleSelectedFiles(fileList) {
+      const files = Array.from(fileList || []).slice(0, 10);
+      document.getElementById('chatFileInput').value = '';
+      for (const file of files) {
+        const localId = 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        const isImg = file.type.startsWith('image/');
+        const entry = {
+          localId,
+          id: null,
+          filename: file.name,
+          ext: (file.name.includes('.') ? '.' + file.name.split('.').pop().toLowerCase() : ''),
+          file_kind: isImg ? 'image' : 'doc',
+          summary_meta: `Uploading • ${formatBytes(file.size)}`,
+          previewUrl: isImg ? URL.createObjectURL(file) : null,
+          status: 'uploading',
+          progress: 25,
+          error: null
+        };
+        pendingAttachments.push(entry);
+        renderAttachmentStrip();
+        uploadSingleAttachment(file, entry);
+      }
+    }
+
+    async function uploadSingleAttachment(file, entry) {
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          throw new Error('Exceeds 20 MB limit');
+        }
+        entry.progress = 55;
+        renderAttachmentStrip();
+        const b64 = await fileToBase64(file);
+        entry.progress = 80;
+        renderAttachmentStrip();
+
+        const res = await fetch('/api/attachments/upload_json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            content_base64: b64,
+            mime_type: file.type || null,
+            conversation_id: activeConversationId
+          })
+        });
+        const rawText = await res.text();
+        let data;
+        try { data = JSON.parse(rawText); } catch { throw new Error('Upload failed'); }
+        if (!res.ok) throw new Error(data.detail || 'Upload rejected');
+
+        entry.id = data.id;
+        entry.file_kind = data.file_kind;
+        entry.summary_meta = data.summary_meta || formatBytes(file.size);
+        entry.status = 'ready';
+        entry.progress = 100;
+      } catch (err) {
+        entry.status = 'error';
+        entry.error = err.message;
+        entry.summary_meta = err.message;
+      }
+      renderAttachmentStrip();
+    }
+
+    async function removePendingAttachment(localId) {
+      const idx = pendingAttachments.findIndex(a => a.localId === localId);
+      if (idx === -1) return;
+      const [removed] = pendingAttachments.splice(idx, 1);
+      if (removed.id) {
+        fetch(`/api/attachments/${removed.id}`, { method: 'DELETE' }).catch(() => {});
+      }
+      renderAttachmentStrip();
+    }
+
+    function renderAttachmentStrip() {
+      const strip = document.getElementById('attPreviewStrip');
+      strip.innerHTML = '';
+      strip.classList.toggle('has-items', pendingAttachments.length > 0);
+      pendingAttachments.forEach(att => {
+        const card = document.createElement('div');
+        card.className = 'att-card' + (att.status === 'error' ? ' error' : '');
+
+        if (att.previewUrl) {
+          const img = document.createElement('img');
+          img.className = 'att-thumb';
+          img.src = att.previewUrl;
+          img.alt = att.filename;
+          card.appendChild(img);
+        } else {
+          const badge = document.createElement('div');
+          badge.className = 'att-thumb';
+          badge.textContent = (att.ext || 'DOC').replace('.', '').toUpperCase().slice(0, 4);
+          card.appendChild(badge);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'att-info';
+        info.innerHTML = `<div class="att-name" title="${escapeHtml(att.filename)}">${escapeHtml(att.filename)}</div><div class="att-meta">${escapeHtml(att.summary_meta)}</div>`;
+        if (att.status === 'uploading') {
+          const bar = document.createElement('div');
+          bar.className = 'att-progress';
+          bar.innerHTML = `<div class="att-progress-fill" style="width:${att.progress}%"></div>`;
+          info.appendChild(bar);
+        }
+        card.appendChild(info);
+
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'att-remove';
+        rm.textContent = '×';
+        rm.title = 'Remove file';
+        rm.onclick = () => removePendingAttachment(att.localId);
+        card.appendChild(rm);
+
+        strip.appendChild(card);
+      });
+    }
+
+    /* ================= MARKDOWN & CHAT RENDERING ================= */
+    function renderMarkdown(text) {
       const svgs = [];
-      const cleaned = text.replace(/```svg\s*([\s\S]*?)```/gi, (_, svgBody) => {
-        svgs.push(svgBody.trim());
+      let cleaned = String(text || '').replace(/```svg\s*([\s\S]*?)```/gi, (_, s) => {
+        svgs.push(s.trim());
         return '';
       });
       let html = escapeHtml(cleaned.trim());
-      html = html.replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>');
+      html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
       html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
       html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
       html = html.replace(/^### (.*)$/gm, '<h4>$1</h4>');
@@ -512,282 +1306,50 @@
         c.width = img.width || 1024;
         c.height = img.height || 640;
         const ctx = c.getContext('2d');
-        if (format === 'jpeg') {
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, c.width, c.height);
-        }
+        if (format === 'jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); }
         ctx.drawImage(img, 0, 0, c.width, c.height);
         const a = document.createElement('a');
         a.href = c.toDataURL(format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.95);
-        a.download = `intermass_design_${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
+        a.download = `intermass_${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
         a.click();
       };
       img.src = srcUrl;
     }
 
-    function createImageCard(dataUrl, promptText) {
+    function createMediaCard(toolResult) {
       const card = document.createElement('div');
       card.className = 'graphic-card';
       const canvas = document.createElement('div');
       canvas.className = 'graphic-canvas';
-      const img = document.createElement('img');
-      img.src = dataUrl;
-      img.alt = promptText || 'Generated Image';
-      canvas.appendChild(img);
-
-      const actions = document.createElement('div');
-      actions.className = 'graphic-actions';
-      const dlJpg = document.createElement('button');
-      dlJpg.className = 'dl-btn';
-      dlJpg.textContent = 'Download JPEG';
-      dlJpg.onclick = () => downloadRasterFromSrc(dataUrl, 'jpeg');
-
-      const dlPng = document.createElement('button');
-      dlPng.className = 'dl-btn';
-      dlPng.textContent = 'Download PNG';
-      dlPng.onclick = () => downloadRasterFromSrc(dataUrl, 'png');
-
-      actions.appendChild(dlJpg);
-      actions.appendChild(dlPng);
-      card.appendChild(canvas);
-      card.appendChild(actions);
-      return card;
-    }
-
-    function createGraphicCard(svgString) {
-      const card = document.createElement('div');
-      card.className = 'graphic-card';
-      const canvas = document.createElement('div');
-      canvas.className = 'graphic-canvas';
-      canvas.innerHTML = svgString;
       const actions = document.createElement('div');
       actions.className = 'graphic-actions';
 
-      const svgBlobUrl = () => URL.createObjectURL(new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' }));
-
-      const dlJpg = document.createElement('button');
-      dlJpg.className = 'dl-btn';
-      dlJpg.textContent = 'Download JPEG';
-      dlJpg.onclick = () => downloadRasterFromSrc(svgBlobUrl(), 'jpeg');
-
-      const dlPng = document.createElement('button');
-      dlPng.className = 'dl-btn';
-      dlPng.textContent = 'Download PNG';
-      dlPng.onclick = () => downloadRasterFromSrc(svgBlobUrl(), 'png');
-
-      const dlSvg = document.createElement('button');
-      dlSvg.className = 'dl-btn';
-      dlSvg.textContent = 'Download SVG';
-      dlSvg.onclick = () => {
-        const a = document.createElement('a');
-        a.href = svgBlobUrl();
-        a.download = `intermass_design_${Date.now()}.svg`;
-        a.click();
-      };
-
-      actions.appendChild(dlJpg);
-      actions.appendChild(dlPng);
-      actions.appendChild(dlSvg);
-      card.appendChild(canvas);
-      card.appendChild(actions);
-      return card;
-    }
-
-    function toggleTheme() {
-      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
-      document.getElementById('themeIcon').textContent = isDark ? '🌙' : '☀️';
-      localStorage.setItem('intermass_theme', isDark ? 'light' : 'dark');
-    }
-
-    function toggleWebSearch() {
-      webSearchEnabled = !webSearchEnabled;
-      const btn = document.getElementById('webToggleBtn');
-      btn.classList.toggle('active', webSearchEnabled);
-      btn.textContent = webSearchEnabled ? '🌐 Web Search: ON' : '🌐 Web Search: OFF';
-    }
-
-    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('collapsed'); }
-    function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 180) + 'px'; }
-    function handleComposerKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
-
-
-    async function checkAuth() {
-      try {
-        const auth = await fetch('/api/auth/me').then(r => r.json());
-        if (auth.user && auth.user.email) {
-          document.getElementById('userEmailLabel').textContent = auth.user.email;
-          document.getElementById('userPill').style.display = 'flex';
-        }
-        if (auth.auth_required && !auth.authenticated) {
-          document.getElementById('msLoginWrap').style.display = auth.microsoft_sso_enabled ? 'block' : 'none';
-          document.getElementById('passcodeLoginWrap').style.display = auth.passcode_login_enabled ? 'block' : 'none';
-          document.getElementById('authDivider').style.display = (auth.microsoft_sso_enabled && auth.passcode_login_enabled) ? 'flex' : 'none';
-          document.getElementById('authOverlay').classList.add('open');
-          return false;
-        }
-        document.getElementById('authOverlay').classList.remove('open');
-        return true;
-      } catch {
-        return true;
-      }
-    }
-
-    async function submitPasscodeLogin() {
-      const email = document.getElementById('loginEmail').value.trim();
-      const passcode = document.getElementById('loginPasscode').value.trim();
-      const statusEl = document.getElementById('loginStatus');
-      statusEl.textContent = '';
-      try {
-        const res = await fetch('/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, passcode })
+      if (toolResult.image_data_url) {
+        const img = document.createElement('img');
+        img.src = toolResult.image_data_url;
+        canvas.appendChild(img);
+        ['jpeg', 'png'].forEach(fmt => {
+          const b = document.createElement('button');
+          b.className = 'dl-btn';
+          b.textContent = `Download ${fmt.toUpperCase()}`;
+          b.onclick = () => downloadRasterFromSrc(toolResult.image_data_url, fmt);
+          actions.appendChild(b);
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Sign in failed');
-        document.getElementById('authOverlay').classList.remove('open');
-        document.getElementById('userEmailLabel').textContent = data.user.email;
-        document.getElementById('userPill').style.display = 'flex';
-      } catch (err) {
-        statusEl.textContent = err.message;
+      } else if (toolResult.svg) {
+        canvas.innerHTML = toolResult.svg;
+        const blobUrl = () => URL.createObjectURL(new Blob([toolResult.svg], { type: 'image/svg+xml;charset=utf-8' }));
+        const bPng = document.createElement('button');
+        bPng.className = 'dl-btn'; bPng.textContent = 'Download PNG';
+        bPng.onclick = () => downloadRasterFromSrc(blobUrl(), 'png');
+        const bSvg = document.createElement('button');
+        bSvg.className = 'dl-btn'; bSvg.textContent = 'Download SVG';
+        bSvg.onclick = () => { const a = document.createElement('a'); a.href = blobUrl(); a.download = `intermass_${Date.now()}.svg`; a.click(); };
+        actions.appendChild(bPng);
+        actions.appendChild(bSvg);
       }
-    }
-
-    async function logoutUser() {
-      await fetch('/auth/logout', { method: 'POST' });
-      window.location.reload();
-    }
-
-    async function init() {
-      if (localStorage.getItem('intermass_theme') === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        document.getElementById('themeIcon').textContent = '☀️';
-      }
-      await checkAuth();
-      const h = await fetch('/api/health').then(r => r.json());
-      window._appVersion = h.version || '1.9.1';
-      document.getElementById('statusText').textContent = `Online v${window._appVersion} • ${h.indexed_chunks} KB chunks`;
-      if (h.provider) {
-        document.getElementById('providerPill').textContent = h.provider === 'gemini' && !h.has_gemini_key ? 'gemini (add key)' : h.provider;
-      }
-
-      departmentsData = await fetch('/api/departments').then(r => r.json());
-      const deptSel = document.getElementById('department');
-      departmentsData.forEach(d => {
-        const opt = document.createElement('option');
-        opt.value = d.id;
-        opt.textContent = d.name;
-        deptSel.appendChild(opt);
-      });
-      deptSel.addEventListener('change', onDepartmentChange);
-      onDepartmentChange();
-      renderHistory();
-    }
-
-    function onDepartmentChange() {
-      const id = document.getElementById('department').value;
-      const dept = departmentsData.find(d => d.id === id);
-      document.getElementById('activeDeptTitle').textContent = dept ? dept.name : 'Intermass AI';
-
-      const toolSel = document.getElementById('toolSelect');
-      toolSel.innerHTML = '<option value="">No MCP tool</option>';
-      (dept?.tools || []).forEach(t => {
-        const opt = document.createElement('option');
-        opt.value = t.name;
-        opt.textContent = `Tool: ${t.name}`;
-        toolSel.appendChild(opt);
-      });
-
-      const grid = document.getElementById('starterGrid');
-      grid.innerHTML = '';
-      (STARTERS[id] || STARTERS.bim).forEach(s => {
-        const btn = document.createElement('button');
-        btn.className = 'starter-card';
-        btn.innerHTML = `<small>${s.label}</small>${s.text}`;
-        btn.onclick = () => {
-          document.getElementById('queryInput').value = s.text;
-          document.getElementById('toolSelect').value = s.tool;
-          sendChat();
-        };
-        grid.appendChild(btn);
-      });
-    }
-
-    function startNewChat() {
-      activeChatId = null;
-      document.getElementById('chatContainer').innerHTML = '';
-      document.getElementById('chatContainer').style.display = 'none';
-      document.getElementById('welcomeScreen').style.display = 'block';
-      renderHistory();
-    }
-
-    function deleteChat(e, chatId) {
-      e.stopPropagation();
-      chats = chats.filter(c => c.id !== chatId);
-      if (activeChatId === chatId) startNewChat();
-      saveChats();
-    }
-
-    function clearAllChats() { chats = []; startNewChat(); saveChats(); }
-    function saveChats() { localStorage.setItem('intermass_chats', JSON.stringify(chats.slice(0, 25))); renderHistory(); }
-
-    function renderHistory() {
-      const list = document.getElementById('historyList');
-      list.innerHTML = '';
-      chats.forEach(c => {
-        const row = document.createElement('div');
-        row.className = 'history-item' + (c.id === activeChatId ? ' active' : '');
-        row.onclick = () => loadChat(c.id);
-
-        const title = document.createElement('span');
-        title.className = 'history-title';
-        title.textContent = c.title;
-
-        const del = document.createElement('button');
-        del.className = 'history-del';
-        del.textContent = '✕';
-        del.title = 'Delete chat';
-        del.onclick = (e) => deleteChat(e, c.id);
-
-        row.appendChild(title);
-        row.appendChild(del);
-        list.appendChild(row);
-      });
-    }
-
-    function loadChat(chatId) {
-      const chat = chats.find(c => c.id === chatId);
-      if (!chat) return;
-      activeChatId = chatId;
-      document.getElementById('welcomeScreen').style.display = 'none';
-      const container = document.getElementById('chatContainer');
-      container.style.display = 'flex';
-      container.innerHTML = '';
-      chat.messages.forEach(m => appendMessageDOM(m));
-      renderHistory();
-    }
-
-    function showThinkingIndicator(label) {
-      const container = document.getElementById('chatContainer');
-      const row = document.createElement('div');
-      row.id = 'thinkingIndicator';
-      row.className = 'thinking-row';
-      row.innerHTML = `
-        <div class="assistant-avatar">IA</div>
-        <div class="thinking-pill">
-          <div class="dots"><span></span><span></span><span></span></div>
-          <span>${escapeHtml(label)}</span>
-        </div>
-      `;
-      container.appendChild(row);
-      const scroll = document.getElementById('chatScroll');
-      scroll.scrollTop = scroll.scrollHeight;
-    }
-
-    function hideThinkingIndicator() {
-      const el = document.getElementById('thinkingIndicator');
-      if (el) el.remove();
+      card.appendChild(canvas);
+      card.appendChild(actions);
+      return card;
     }
 
     function appendMessageDOM(msg) {
@@ -796,53 +1358,48 @@
       row.className = `msg-row ${msg.role}`;
 
       if (msg.role === 'user') {
-        const bubble = document.createElement('div');
-        bubble.className = 'msg-bubble-user';
-        bubble.textContent = msg.text;
-        row.appendChild(bubble);
+        const wrap = document.createElement('div');
+        wrap.className = 'msg-user-wrap';
+        if (msg.attachments && msg.attachments.length) {
+          const attRow = document.createElement('div');
+          attRow.className = 'msg-att-list';
+          msg.attachments.forEach(a => {
+            const p = document.createElement('span');
+            p.className = 'msg-att-pill';
+            p.textContent = `📎 ${a.filename}`;
+            attRow.appendChild(p);
+          });
+          wrap.appendChild(attRow);
+        }
+        if (msg.text) {
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-bubble-user';
+          bubble.textContent = msg.text;
+          wrap.appendChild(bubble);
+        }
+        row.appendChild(wrap);
       } else {
         const avatar = document.createElement('div');
         avatar.className = 'assistant-avatar';
-        avatar.textContent = 'IA';
+        avatar.innerHTML = '<img src="/static/assets/logo-emblem.jpg" alt="AI" />';
+
         const body = document.createElement('div');
         body.className = 'msg-assistant-body';
-
-        const rendered = extractSvgsAndRender(msg.text);
+        const rendered = renderMarkdown(msg.text);
         if (rendered.html) body.innerHTML = rendered.html;
-        rendered.svgs.forEach(svgStr => body.appendChild(createGraphicCard(svgStr)));
-
-        if (msg.tool_result) {
-          if (msg.tool_result.image_data_url) {
-            body.appendChild(createImageCard(msg.tool_result.image_data_url, msg.tool_result.prompt));
-          } else if (msg.tool_result.svg) {
-            body.appendChild(createGraphicCard(msg.tool_result.svg));
-          } else {
-            const tc = document.createElement('div');
-            tc.className = 'tool-card';
-            tc.innerHTML = `<div class="tool-card-header">MCP Tool: ${escapeHtml(msg.tool_result.tool || '')}</div><pre style="margin:0;white-space:pre-wrap">${escapeHtml(JSON.stringify(msg.tool_result, null, 2))}</pre>`;
-            body.appendChild(tc);
-          }
+        rendered.svgs.forEach(s => body.appendChild(createMediaCard({ svg: s })));
+        if (msg.tool_result && (msg.tool_result.image_data_url || msg.tool_result.svg)) {
+          body.appendChild(createMediaCard(msg.tool_result));
         }
-
-        if ((msg.sources && msg.sources.length) || (msg.web_results && msg.web_results.length)) {
+        if (msg.sources && msg.sources.length) {
           const sr = document.createElement('div');
           sr.className = 'sources-row';
-          (msg.sources || []).forEach(s => {
+          msg.sources.forEach(s => {
             const chip = document.createElement('span');
             chip.className = 'source-chip';
-            chip.textContent = `${s.doc_id} (${s.score})`;
-            chip.title = s.excerpt;
+            chip.textContent = `📄 ${s.doc_id}`;
+            chip.title = s.excerpt || '';
             sr.appendChild(chip);
-          });
-          (msg.web_results || []).forEach(w => {
-            const link = document.createElement('a');
-            link.className = 'source-chip web';
-            link.href = w.url;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = `🌐 ${w.title}`;
-            link.title = w.snippet;
-            sr.appendChild(link);
           });
           body.appendChild(sr);
         }
@@ -855,34 +1412,52 @@
       scroll.scrollTop = scroll.scrollHeight;
     }
 
+    function showThinking(label) {
+      const container = document.getElementById('chatContainer');
+      const row = document.createElement('div');
+      row.id = 'thinkingIndicator';
+      row.className = 'msg-row';
+      row.innerHTML = `<div class="assistant-avatar"><img src="/static/assets/logo-emblem.jpg" alt="AI" /></div><div class="thinking-pill"><div class="dots"><span></span><span></span><span></span></div><span>${escapeHtml(label)}</span></div>`;
+      container.appendChild(row);
+      const scroll = document.getElementById('chatScroll');
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+
+    function hideThinking() {
+      const el = document.getElementById('thinkingIndicator');
+      if (el) el.remove();
+    }
+
+    function useStarter(text) {
+      const inp = document.getElementById('queryInput');
+      inp.value = text;
+      autoResize(inp);
+      inp.focus();
+    }
+
     async function sendChat() {
       const input = document.getElementById('queryInput');
       const query = input.value.trim();
-      if (!query) return;
+      const uploading = pendingAttachments.some(a => a.status === 'uploading');
+      if (uploading) return;
+
+      const readyAtts = pendingAttachments.filter(a => a.status === 'ready' && a.id);
+      if (!query && !readyAtts.length) return;
 
       const dept = document.getElementById('department').value;
-      const toolName = document.getElementById('toolSelect').value || null;
-
-      if (!activeChatId) {
-        activeChatId = 'chat_' + Date.now();
-        chats.unshift({ id: activeChatId, title: query.slice(0, 42), department: dept, messages: [] });
-      }
-      const chatObj = chats.find(c => c.id === activeChatId);
-      const priorHistory = chatObj.messages.map(m => ({ role: m.role, text: m.text }));
-
       document.getElementById('welcomeScreen').style.display = 'none';
       document.getElementById('chatContainer').style.display = 'flex';
 
-      const userMsg = { role: 'user', text: query };
-      chatObj.messages.push(userMsg);
-      appendMessageDOM(userMsg);
+      const attachedCopy = readyAtts.map(a => ({ id: a.id, filename: a.filename, summary_meta: a.summary_meta }));
+      appendMessageDOM({ role: 'user', text: query || `Analyze ${attachedCopy.length} attached file(s)`, attachments: attachedCopy });
 
       input.value = '';
       autoResize(input);
+      pendingAttachments = [];
+      renderAttachmentStrip();
       document.getElementById('sendBtn').disabled = true;
 
-      const isImage = /image|draw|poster|logo|render/i.test(query) || toolName === 'generate_image';
-      showThinkingIndicator(isImage ? 'Generating image & preparing response...' : 'Intermass AI is processing...');
+      showThinking(attachedCopy.length ? 'Analyzing attached document(s)...' : 'Intermass AI is thinking...');
 
       try {
         const res = await fetch('/api/chat', {
@@ -891,9 +1466,8 @@
           body: JSON.stringify({
             query,
             department: dept,
-            tool_name: toolName,
-            enable_web_search: webSearchEnabled,
-            history: priorHistory
+            conversation_id: activeConversationId,
+            attachment_ids: attachedCopy.map(a => a.id)
           })
         });
         const rawText = await res.text();
@@ -901,119 +1475,43 @@
         try { data = JSON.parse(rawText); } catch { throw new Error(rawText || `Server error (${res.status})`); }
         if (!res.ok) throw new Error(data.detail || 'Request failed');
 
+        activeConversationId = data.conversation_id;
         document.getElementById('providerPill').textContent = data.provider;
-        const aiMsg = {
-          role: 'assistant',
-          text: data.answer,
-          sources: data.sources,
-          web_results: data.web_results,
-          tool_result: data.tool_result
-        };
-        hideThinkingIndicator();
-        chatObj.messages.push(aiMsg);
-        appendMessageDOM(aiMsg);
-        saveChats();
+        hideThinking();
+        appendMessageDOM({ role: 'assistant', text: data.answer, sources: data.sources, tool_result: data.tool_result });
+        await refreshConversations();
       } catch (err) {
-        hideThinkingIndicator();
-        appendMessageDOM({ role: 'assistant', text: `Error: ${err.message}` });
+        hideThinking();
+        appendMessageDOM({ role: 'assistant', text: `**Error:** ${err.message}` });
       } finally {
         document.getElementById('sendBtn').disabled = false;
       }
     }
 
-
-    async function openSettingsModal() {
-      document.getElementById('settingsStatus').textContent = '';
-      document.getElementById('setGeminiKey').value = '';
-      document.getElementById('setOpenRouterKey').value = '';
-      document.getElementById('setAdminPin').value = '';
-      document.getElementById('settingsModal').classList.add('open');
-      try {
-        const s = await fetch('/api/settings').then(r => r.json());
-        document.getElementById('setProvider').value = s.provider || 'gemini';
-        document.getElementById('setGeminiModel').value = s.gemini_model || 'gemini-2.5-flash';
-        document.getElementById('setGeminiImageModel').value = s.gemini_image_model || 'gemini-2.5-flash-image';
-        document.getElementById('setOpenRouterModel').value = s.openrouter_model || 'openrouter/free';
-        document.getElementById('maskedOrKeyHint').textContent = s.has_openrouter_key ? `Current OpenRouter key: ${s.masked_openrouter_key} (leave blank to keep)` : 'Free keys at openrouter.ai/keys';
-        document.getElementById('adminPinWrap').style.display = s.pin_required ? 'block' : 'none';
-        document.getElementById('maskedKeyHint').textContent = s.has_gemini_key
-          ? `Current key saved: ${s.masked_gemini_key} (leave blank to keep existing key)`
-          : 'No Gemini API key saved yet. Paste your Google AI Studio key above.';
-      } catch (e) {
-        document.getElementById('settingsStatus').textContent = 'Could not load current settings.';
-      }
+    /* ================= MODALS (KB SYNC & SETTINGS) ================= */
+    function openKbModal() {
+      document.getElementById('ingestStatus').textContent = '';
+      document.getElementById('kbModal').classList.add('open');
+      loadSyncSources();
     }
-
-    function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('open'); }
-
-    function toggleKeyVisibility() {
-      const inp = document.getElementById('setGeminiKey');
-      const btn = document.getElementById('toggleKeyBtn');
-      const show = inp.type === 'password';
-      inp.type = show ? 'text' : 'password';
-      btn.textContent = show ? 'Hide' : 'Show';
-    }
-
-    async function saveSettings() {
-      const btn = document.getElementById('saveSettingsBtn');
-      const statusEl = document.getElementById('settingsStatus');
-      btn.disabled = true;
-      statusEl.textContent = 'Saving...';
-      try {
-        const res = await fetch('/api/settings', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            provider: document.getElementById('setProvider').value,
-            gemini_api_key: document.getElementById('setGeminiKey').value.trim() || null,
-            gemini_model: document.getElementById('setGeminiModel').value,
-            gemini_image_model: document.getElementById('setGeminiImageModel').value,
-            openrouter_api_key: document.getElementById('setOpenRouterKey').value.trim() || null,
-            openrouter_model: document.getElementById('setOpenRouterModel').value.trim() || 'openrouter/free',
-            admin_pin: document.getElementById('setAdminPin').value.trim() || null
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Failed to save settings');
-        document.getElementById('providerPill').textContent = data.provider === 'gemini'
-          ? `gemini (${data.gemini_model})`
-          : data.provider === 'openrouter' ? `openrouter (${data.openrouter_model})` : data.provider;
-        document.getElementById('maskedKeyHint').textContent = data.has_gemini_key
-          ? `Current key saved: ${data.masked_gemini_key}`
-          : 'No Gemini API key saved.';
-        document.getElementById('setGeminiKey').value = '';
-        statusEl.textContent = `Saved! Active provider: ${data.provider}.`;
-      } catch (err) {
-        statusEl.textContent = `Error: ${err.message}`;
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
+    function closeKbModal() { document.getElementById('kbModal').classList.remove('open'); }
 
     async function loadSyncSources() {
       const box = document.getElementById('syncSourcesList');
       try {
-        const res = await fetch('/api/sync/sources');
-        if (!res.ok) { box.textContent = 'Sign in to view sync sources.'; return; }
-        const data = await res.json();
+        const data = await fetch('/api/sync/sources').then(r => r.json());
         if (!data.sources || !data.sources.length) {
-          box.textContent = 'No permanent folders/links added yet.';
+          box.textContent = 'No permanent folders/links connected yet.';
           return;
         }
         box.innerHTML = '';
         data.sources.forEach(s => {
           const row = document.createElement('div');
-          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--border)';
-          const lbl = document.createElement('span');
-          lbl.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-          lbl.textContent = `[${s.department}] ${s.label}`;
-          lbl.title = s.url;
-          row.appendChild(lbl);
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)';
+          row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">[${escapeHtml(s.department)}] ${escapeHtml(s.label)}</span>`;
           if (s.source === 'saved') {
             const del = document.createElement('button');
-            del.textContent = '✕';
-            del.className = 'clear-btn';
+            del.className = 'mini-icon-btn danger'; del.textContent = '✕';
             del.onclick = async () => {
               await fetch(`/api/sync/sources?department=${encodeURIComponent(s.department)}&url=${encodeURIComponent(s.url)}`, { method: 'DELETE' });
               loadSyncSources();
@@ -1027,116 +1525,109 @@
       }
     }
 
-    async function syncAllNow() {
-      const btn = document.getElementById('syncNowBtn');
+    async function submitKb() {
+      const urlVal = document.getElementById('kbUrlInput').value.trim();
+      const dept = document.getElementById('department').value;
       const statusEl = document.getElementById('ingestStatus');
-      btn.disabled = true;
-      statusEl.textContent = 'Syncing all cloud folders & links...';
+      if (!urlVal) { statusEl.textContent = 'Please paste a Google Drive or OneDrive link.'; return; }
+      const autoSync = document.getElementById('kbAutoSyncCheck').checked;
+      statusEl.textContent = 'Syncing documents...';
+      try {
+        const res = await fetch(autoSync ? '/api/sync/sources' : '/api/ingest_url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(autoSync ? { department: dept, url: urlVal, label: urlVal.slice(0, 48) } : { department: dept, url: urlVal })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Sync failed');
+        document.getElementById('kbUrlInput').value = '';
+        statusEl.textContent = `Synced successfully (${data.total_chunks} total knowledge chunks).`;
+        loadSyncSources();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function syncAllNow() {
+      const statusEl = document.getElementById('ingestStatus');
+      statusEl.textContent = 'Refreshing all linked folders...';
       try {
         const res = await fetch('/api/sync/now', { method: 'POST' });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Sync failed');
-        statusEl.textContent = `Synced ${data.summary.length} source(s) • ${data.total_chunks} total KB chunks`;
-        document.getElementById('statusText').textContent = `Online v${window._appVersion || '2.1.0'} • ${data.total_chunks} KB chunks`;
+        statusEl.textContent = `Synced ${data.summary.length} source(s) • ${data.total_chunks} knowledge chunks.`;
         loadSyncSources();
       } catch (err) {
         statusEl.textContent = `Error: ${err.message}`;
-      } finally {
-        btn.disabled = false;
       }
     }
 
-    function openKbModal() {
-      document.getElementById('ingestStatus').textContent = '';
-      document.getElementById('kbModal').classList.add('open');
-      loadSyncSources();
-    }
-
-    function closeKbModal() { document.getElementById('kbModal').classList.remove('open'); }
-
-    function fileToBase64(file) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result || '';
-          resolve(result.split(',')[1] || '');
-        };
-        reader.onerror = () => reject(new Error('Failed to read file.'));
-        reader.readAsDataURL(file);
-      });
-    }
-
-    async function submitKb() {
-      const dept = document.getElementById('department').value;
-      const urlVal = document.getElementById('kbUrlInput').value.trim();
-      const fileInput = document.getElementById('kbFileInput');
-      const filename = document.getElementById('kbFilename').value.trim();
-      const content = document.getElementById('kbContent').value.trim();
-      const statusEl = document.getElementById('ingestStatus');
-      const btn = document.getElementById('kbSubmitBtn');
-
-      btn.disabled = true;
-      statusEl.textContent = 'Fetching and indexing...';
-
+    async function openSettingsModal() {
+      document.getElementById('settingsStatus').textContent = '';
+      document.getElementById('setGeminiKey').value = '';
+      document.getElementById('setOpenRouterKey').value = '';
+      document.getElementById('setAdminPin').value = '';
+      document.getElementById('settingsModal').classList.add('open');
       try {
-        let data;
-        if (urlVal) {
-          const autoSync = document.getElementById('kbAutoSyncCheck').checked;
-          const endpoint = autoSync ? '/api/sync/sources' : '/api/ingest_url';
-          const payload = autoSync
-            ? { department: dept, url: urlVal, label: filename || urlVal.slice(0, 48) }
-            : { department: dept, url: urlVal, filename: filename || null };
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Link import failed');
-          if (autoSync) {
-            loadSyncSources();
-            data.file = `${dept} permanent auto-sync`;
-          }
-          document.getElementById('kbUrlInput').value = '';
-          document.getElementById('kbFilename').value = '';
-        } else if (fileInput.files.length > 0) {
-          const file = fileInput.files[0];
-          const b64 = await fileToBase64(file);
-          const res = await fetch('/api/upload_json', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ department: dept, filename: file.name, content_base64: b64 })
-          });
-          const text = await res.text();
-          try { data = JSON.parse(text); } catch { throw new Error(text || 'Server upload error'); }
-          if (!res.ok) throw new Error(data.detail || 'Upload failed');
-          fileInput.value = '';
-        } else if (filename && content) {
-          const res = await fetch('/api/ingest', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ department: dept, filename, content })
-          });
-          data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Ingest failed');
-          document.getElementById('kbFilename').value = '';
-          document.getElementById('kbContent').value = '';
-        } else {
-          statusEl.textContent = 'Paste a link, select a file, or enter both a filename and text.';
-          return;
-        }
-        statusEl.textContent = data.warning
-          ? `${data.warning} (${data.total_chunks} total KB chunks)`
-          : `Indexed ${data.file} (${data.total_chunks} total KB chunks)`;
-        document.getElementById('statusText').textContent = `Online v${window._appVersion || '1.9.1'} • ${data.total_chunks} KB chunks`;
+        const s = await fetch('/api/settings').then(r => r.json());
+        document.getElementById('setProvider').value = s.provider || 'gemini';
+        document.getElementById('setGeminiModel').value = s.gemini_model || 'gemini-2.5-flash';
+        document.getElementById('setOpenRouterModel').value = s.openrouter_model || 'openrouter/free';
+        document.getElementById('maskedKeyHint').textContent = s.has_gemini_key ? `Saved: ${s.masked_gemini_key}` : 'No Gemini key saved';
+        document.getElementById('maskedOrKeyHint').textContent = s.has_openrouter_key ? `Saved: ${s.masked_openrouter_key}` : 'No OpenRouter key saved';
+        document.getElementById('adminPinWrap').style.display = s.pin_required ? 'block' : 'none';
+      } catch {
+        document.getElementById('settingsStatus').textContent = 'Could not load settings.';
+      }
+    }
+    function closeSettingsModal() { document.getElementById('settingsModal').classList.remove('open'); }
+
+    async function saveSettings() {
+      const statusEl = document.getElementById('settingsStatus');
+      statusEl.textContent = 'Saving...';
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            provider: document.getElementById('setProvider').value,
+            gemini_api_key: document.getElementById('setGeminiKey').value.trim() || null,
+            gemini_model: document.getElementById('setGeminiModel').value,
+            openrouter_api_key: document.getElementById('setOpenRouterKey').value.trim() || null,
+            openrouter_model: document.getElementById('setOpenRouterModel').value.trim() || 'openrouter/free',
+            admin_pin: document.getElementById('setAdminPin').value.trim() || null
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Save failed');
+        document.getElementById('providerPill').textContent = `AI: ${data.provider}`;
+        statusEl.textContent = `Saved! Active provider: ${data.provider}`;
       } catch (err) {
         statusEl.textContent = `Error: ${err.message}`;
-      } finally {
-        btn.disabled = false;
       }
     }
 
-    init();
+    async function boot() {
+      if (localStorage.getItem('intermass_theme') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      }
+      try {
+        const me = await fetch('/api/auth/me').then(r => r.json());
+        if (me.microsoft_sso_enabled) {
+          document.getElementById('msSsoSection').style.display = 'block';
+        }
+        if (me.authenticated && me.user) {
+          await enterApp(me.user);
+        } else {
+          document.getElementById('authScreen').style.display = 'flex';
+        }
+      } catch {
+        document.getElementById('authScreen').style.display = 'flex';
+      }
+    }
+
+    boot();
   </script>
 </body>
 </html>

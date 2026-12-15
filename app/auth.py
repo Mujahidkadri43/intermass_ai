@@ -5,14 +5,20 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
+import smtplib
 import time
+from email.message import EmailMessage
 from typing import Any
 
 from fastapi import HTTPException, Request
 
 SESSION_COOKIE_NAME = "intermass_session"
 SESSION_TTL_SECONDS = 7 * 24 * 3600  # 7 days
+CODE_TTL_SECONDS = 15 * 60  # 15 minutes
+REQUIRED_EMAIL_DOMAIN = "intermass.ae"
+EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 
 def _get_auth_secret() -> bytes:
@@ -21,7 +27,7 @@ def _get_auth_secret() -> bytes:
         or os.getenv("ADMIN_PIN", "").strip()
         or os.getenv("GEMINI_API_KEY", "").strip()
         or os.getenv("OPENROUTER_API_KEY", "").strip()
-        or "intermass-local-dev-secret"
+        or "intermass-local-dev-secret-v3"
     )
     return hashlib.sha256(f"intermass-auth:{raw}".encode("utf-8")).digest()
 
@@ -34,12 +40,63 @@ def is_microsoft_sso_enabled() -> bool:
     )
 
 
-def is_passcode_login_enabled() -> bool:
-    return bool(os.getenv("TEAM_PASSCODE", "").strip())
+def validate_intermass_email(email: str) -> str:
+    clean = (email or "").strip().lower()
+    if not EMAIL_RE.match(clean):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if not clean.endswith(f"@{REQUIRED_EMAIL_DOMAIN}"):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Access is restricted exclusively to official @{REQUIRED_EMAIL_DOMAIN} email accounts.",
+        )
+    return clean
 
 
-def is_auth_required() -> bool:
-    return is_microsoft_sso_enabled() or is_passcode_login_enabled()
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 150_000)
+    return f"pbkdf2_sha256${base64.b64encode(salt).decode('ascii')}${base64.b64encode(dk).decode('ascii')}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        scheme, salt_b64, dk_b64 = stored_hash.split("$", 2)
+        if scheme != "pbkdf2_sha256":
+            return False
+        salt = base64.b64decode(salt_b64)
+        expected = base64.b64decode(dk_b64)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 150_000)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def generate_otp_code() -> tuple[str, int]:
+    code = f"{secrets.randbelow(900000) + 100000}"
+    return code, int(time.time()) + CODE_TTL_SECONDS
+
+
+def send_auth_email(to_email: str, subject: str, body: str) -> bool:
+    host = os.getenv("SMTP_HOST", "").strip()
+    user = os.getenv("SMTP_USER", "").strip()
+    password = os.getenv("SMTP_PASS", "").strip()
+    port = int(os.getenv("SMTP_PORT", "587") or "587")
+    sender = os.getenv("SMTP_FROM", "").strip() or user
+    if not (host and user and password and sender):
+        return False
+    try:
+        msg = EmailMessage()
+        msg["Subject"] = subject
+        msg["From"] = sender
+        msg["To"] = to_email
+        msg.set_content(body)
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls()
+            server.login(user, password)
+            server.send_message(msg)
+        return True
+    except Exception:
+        return False
 
 
 def _b64_encode(data: bytes) -> str:
@@ -79,39 +136,24 @@ def verify_session(token: str | None) -> dict[str, Any] | None:
 
 
 def get_current_user(request: Request) -> dict[str, Any] | None:
-    return verify_session(request.cookies.get(SESSION_COOKIE_NAME))
-
-
-def require_authenticated_user(request: Request) -> dict[str, Any] | None:
-    if not is_auth_required():
+    session = verify_session(request.cookies.get(SESSION_COOKIE_NAME))
+    if not session:
         return None
+    email = str(session.get("email", "")).lower()
+    if not email.endswith(f"@{REQUIRED_EMAIL_DOMAIN}"):
+        return None
+    return session
+
+
+def require_authenticated_user(request: Request) -> dict[str, Any]:
     user = get_current_user(request)
-    if not user:
-        raise HTTPException(status_code=401, detail="Please sign in with your Intermass Microsoft 365 email.")
+    if not user or not user.get("user_id"):
+        raise HTTPException(
+            status_code=401,
+            detail="Please sign in with your verified @intermass.ae account to continue.",
+        )
     return user
 
 
-def is_email_allowed(email: str) -> bool:
-    clean = email.strip().lower()
-    if "@" not in clean:
-        return False
-
-    allowed_emails_raw = os.getenv("ALLOWED_EMAILS", "").strip()
-    if allowed_emails_raw:
-        allowed_set = {e.strip().lower() for e in allowed_emails_raw.split(",") if e.strip()}
-        if clean in allowed_set:
-            return True
-
-    allowed_domains_raw = os.getenv("ALLOWED_EMAIL_DOMAINS", "").strip()
-    if allowed_domains_raw:
-        domain = clean.split("@", 1)[1]
-        domain_set = {d.strip().lower().lstrip("@") for d in allowed_domains_raw.split(",") if d.strip()}
-        return domain in domain_set
-
-    # If neither ALLOWED_EMAILS nor ALLOWED_EMAIL_DOMAINS is restricted,
-    # any email authenticated by the company's Microsoft 365 tenant or Team Passcode is permitted.
-    return not allowed_emails_raw
-
-
 def generate_oauth_state() -> str:
-    return sign_session({"email": "oauth-state", "nonce": secrets.token_urlsafe(12)})
+    return sign_session({"email": "oauth-state@intermass.ae", "nonce": secrets.token_urlsafe(12)})

@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from contextlib import asynccontextmanager
 import json
 import os
 import re
+import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -14,36 +15,75 @@ from urllib.parse import urlencode
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from app.auth import (
+    REQUIRED_EMAIL_DOMAIN,
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
     generate_oauth_state,
+    generate_otp_code,
     get_current_user,
-    is_auth_required,
-    is_email_allowed,
+    hash_password,
     is_microsoft_sso_enabled,
-    is_passcode_login_enabled,
     require_authenticated_user,
+    send_auth_email,
     sign_session,
+    validate_intermass_email,
+    verify_password,
     verify_session,
 )
+from app.cloud_sync import add_sync_source, get_sync_status, list_sync_sources, remove_sync_source, sync_all_sources
 from app.config import AUDIT_LOG_PATH, BASE_DIR, DEPARTMENTS, KNOWLEDGE_BASE_DIR, get_llm_provider
+from app.database import (
+    add_message,
+    bind_attachments_to_conversation,
+    create_conversation,
+    create_user,
+    delete_all_conversations,
+    delete_attachment,
+    delete_conversation,
+    get_attachments_for_conversation,
+    get_conversation,
+    get_user_by_email,
+    init_db,
+    list_conversations,
+    mark_user_verified,
+    rename_conversation,
+    save_attachment,
+    set_reset_code,
+    set_verification_code,
+    update_user_password,
+)
+from app.document_processor import process_uploaded_file
 from app.image_gen import generate_ai_image
 from app.llm_client import generate_answer
 from app.mcp_bridge import execute_mcp_tool, list_tools_for_department
 from app.rag import SUPPORTED_EXTENSIONS, LocalRAGEngine
-from app.cloud_sync import add_sync_source, get_sync_status, list_sync_sources, remove_sync_source, sync_all_sources
 from app.url_ingestor import fetch_and_save_url, sync_url_or_folder
-from app.web_search import search_web
 
 load_dotenv()
+init_db()
 
-APP_VERSION = "2.1.0"
+APP_VERSION = "3.0.0"
+rag_engine = LocalRAGEngine()
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_INDEX = STATIC_DIR / "index.html"
+ASSETS_DIR = STATIC_DIR / "assets"
+ENV_PATH = BASE_DIR / ".env"
+
+URL_IN_CHAT_RE = re.compile(r"https?://[^\s<>\"']+")
+IMAGE_GEN_RE = re.compile(
+    r"(create\s+(?:an?\s+)?image|generate\s+(?:an?\s+)?image|make\s+(?:an?\s+)?image|draw\s+an?\s+)",
+    re.IGNORECASE,
+)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    init_db()
+
     async def _auto_sync_loop() -> None:
         interval_min = int(os.getenv("CLOUD_SYNC_INTERVAL_MINUTES", "15") or "15")
         if list_sync_sources():
@@ -69,28 +109,51 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Intermass AI Portal", version=APP_VERSION, lifespan=_lifespan)
-rag_engine = LocalRAGEngine()
-STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
-ENV_PATH = BASE_DIR / ".env"
-URL_IN_CHAT_RE = re.compile(r"https?://[^\s<>\"']+")
-ORG_GRAPHIC_RE = re.compile(
-    r"(org(?:anization)?\s*chart|graphic\s*design|create_graphic_design|reate_graphic_design|diagram)",
-    re.IGNORECASE,
-)
-IMAGE_GEN_RE = re.compile(
-    r"(create\s+(?:an?\s+)?image|generate\s+(?:an?\s+)?image|make\s+(?:an?\s+)?image|draw\s+|render\s+|poster|logo)",
-    re.IGNORECASE,
-)
+
+
+# ---- Request Schemas ----
+class RegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=80)
+    email: str = Field(..., min_length=5)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class VerifyEmailRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+    code: str = Field(..., min_length=4, max_length=12)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=5)
+    code: str = Field(..., min_length=4, max_length=12)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class RenameConversationRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+
+
+class AttachmentUploadJsonRequest(BaseModel):
+    filename: str = Field(..., min_length=1)
+    content_base64: str = Field(..., min_length=1)
+    mime_type: str | None = None
+    conversation_id: str | None = None
 
 
 class ChatRequest(BaseModel):
-    query: str = Field(..., min_length=1)
+    query: str = ""
     department: str = Field("bim")
-    user_email: str = Field("mujahid.kadri@intermass.ae")
-    tool_name: str | None = None
-    tool_params: dict[str, Any] = Field(default_factory=dict)
-    enable_web_search: bool = False
-    history: list[dict[str, str]] = Field(default_factory=list)
+    conversation_id: str | None = None
+    attachment_ids: list[str] = Field(default_factory=list)
 
 
 class IngestRequest(BaseModel):
@@ -111,6 +174,12 @@ class IngestUrlRequest(BaseModel):
     filename: str | None = None
 
 
+class SyncSourceRequest(BaseModel):
+    department: str
+    url: str = Field(..., min_length=8)
+    label: str = ""
+
+
 class SettingsRequest(BaseModel):
     provider: str = Field("gemini")
     gemini_api_key: str | None = None
@@ -121,11 +190,7 @@ class SettingsRequest(BaseModel):
     admin_pin: str | None = None
 
 
-class PasscodeLoginRequest(BaseModel):
-    email: str = Field(..., min_length=5)
-    passcode: str = Field(..., min_length=1)
-
-
+# ---- Helpers ----
 def _external_base_url(request: Request) -> str:
     configured = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
     if configured:
@@ -161,7 +226,6 @@ def _persist_env_updates(updates: dict[str, str]) -> None:
     if ENV_PATH.exists():
         raw = ENV_PATH.read_text(encoding="utf-8-sig", errors="ignore")
         lines = raw.splitlines()
-
     remaining = dict(updates)
     new_lines: list[str] = []
     for line in lines:
@@ -176,7 +240,6 @@ def _persist_env_updates(updates: dict[str, str]) -> None:
             new_lines.append(line)
     for key, val in remaining.items():
         new_lines.append(f"{key}={val}")
-
     ENV_PATH.write_text("\n".join(new_lines).rstrip() + "\n", encoding="utf-8")
 
 
@@ -186,52 +249,179 @@ def _write_audit_log(entry: dict[str, Any]) -> None:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+# ---- Static & Core Routes ----
 @app.get("/", response_class=HTMLResponse)
 def index() -> HTMLResponse:
     return HTMLResponse(STATIC_INDEX.read_text(encoding="utf-8"))
 
 
+@app.get("/static/assets/{asset_name}")
+def get_asset(asset_name: str) -> FileResponse:
+    safe = Path(asset_name).name
+    target = ASSETS_DIR / safe
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    return FileResponse(str(target))
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    provider = get_llm_provider()
-    has_gemini = bool(os.getenv("GEMINI_API_KEY", "").strip())
     return {
         "status": "ok",
         "version": APP_VERSION,
         "indexed_chunks": len(rag_engine.chunks),
-        "provider": provider,
-        "has_gemini_key": has_gemini,
-        "auth_required": is_auth_required(),
+        "provider": get_llm_provider(),
+        "required_domain": REQUIRED_EMAIL_DOMAIN,
     }
 
 
+# ---- Authentication Routes (Strict @intermass.ae) ----
 @app.get("/api/auth/me")
 def auth_me(request: Request) -> dict[str, Any]:
     user = get_current_user(request)
     return {
-        "auth_required": is_auth_required(),
         "authenticated": bool(user),
-        "user": {"email": user["email"], "name": user.get("name", user["email"]), "auth_method": user.get("auth_method", "")} if user else None,
+        "required_domain": REQUIRED_EMAIL_DOMAIN,
         "microsoft_sso_enabled": is_microsoft_sso_enabled(),
-        "passcode_login_enabled": is_passcode_login_enabled(),
+        "user": (
+            {"id": user["user_id"], "email": user["email"], "name": user.get("name", user["email"])}
+            if user
+            else None
+        ),
+    }
+
+
+@app.post("/auth/register")
+def register(req: RegisterRequest) -> dict[str, Any]:
+    email = validate_intermass_email(req.email)
+    existing = get_user_by_email(email)
+    if existing and existing["is_verified"]:
+        raise HTTPException(status_code=409, detail="An account with this @intermass.ae email already exists. Please sign in.")
+
+    code, expires = generate_otp_code()
+    pw_hash = hash_password(req.password)
+    if existing:
+        update_user_password(existing["id"], pw_hash)
+        set_verification_code(existing["id"], code, expires)
+    else:
+        create_user(
+            email=email,
+            full_name=req.full_name,
+            password_hash=pw_hash,
+            is_verified=False,
+            verification_code=code,
+            verification_expires=expires,
+            auth_method="password",
+        )
+
+    sent = send_auth_email(
+        to_email=email,
+        subject="Verify your Intermass AI account",
+        body=f"Welcome to Intermass AI.\n\nYour 6-digit verification code is: {code}\n\nThis code expires in 15 minutes.",
+    )
+    payload: dict[str, Any] = {
+        "status": "verification_required",
+        "email": email,
+        "email_sent": sent,
+        "message": (
+            f"A 6-digit verification code has been sent to {email}."
+            if sent
+            else f"SMTP email is not configured on this server yet. Use verification code {code} below to activate {email}."
+        ),
+    }
+    if not sent:
+        payload["verification_code_preview"] = code
+    return payload
+
+
+@app.post("/auth/verify-email")
+def verify_email(req: VerifyEmailRequest, request: Request, response: Response) -> dict[str, Any]:
+    email = validate_intermass_email(req.email)
+    user = get_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="Account not found. Please register first.")
+    if not user.get("verification_code") or user["verification_code"] != req.code.strip():
+        raise HTTPException(status_code=400, detail="Invalid verification code. Please check and try again.")
+    if int(user.get("verification_expires") or 0) < int(time.time()):
+        raise HTTPException(status_code=400, detail="Verification code expired. Please register again to get a new code.")
+
+    mark_user_verified(user["id"])
+    token = sign_session({"user_id": user["id"], "email": user["email"], "name": user["full_name"], "auth_method": "password"})
+    _set_session_cookie(response, token, request)
+    return {
+        "status": "verified",
+        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"]},
     }
 
 
 @app.post("/auth/login")
-def passcode_login(req: PasscodeLoginRequest, request: Request, response: Response) -> dict[str, Any]:
-    if not is_passcode_login_enabled():
-        raise HTTPException(status_code=400, detail="Passcode login is not enabled on this server.")
-    expected_passcode = os.getenv("TEAM_PASSCODE", "").strip()
-    if req.passcode.strip() != expected_passcode:
-        raise HTTPException(status_code=401, detail="Invalid team passcode.")
-    email = req.email.strip().lower()
-    if not is_email_allowed(email):
-        raise HTTPException(status_code=403, detail="This email address is not authorized for Intermass AI.")
+def login(req: LoginRequest, request: Request, response: Response) -> dict[str, Any]:
+    email = validate_intermass_email(req.email)
+    user = get_user_by_email(email)
+    if not user or not verify_password(req.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if not user["is_verified"]:
+        code, expires = generate_otp_code()
+        set_verification_code(user["id"], code, expires)
+        sent = send_auth_email(
+            to_email=email,
+            subject="Verify your Intermass AI account",
+            body=f"Your Intermass AI verification code is: {code}",
+        )
+        detail = (
+            "Please verify your email before signing in. A new code was sent to your inbox."
+            if sent
+            else f"Please verify your email first using code: {code}"
+        )
+        raise HTTPException(status_code=403, detail=detail)
 
-    display_name = email.split("@", 1)[0].replace(".", " ").title()
-    token = sign_session({"email": email, "name": display_name, "auth_method": "passcode"})
+    token = sign_session({"user_id": user["id"], "email": user["email"], "name": user["full_name"], "auth_method": user["auth_method"]})
     _set_session_cookie(response, token, request)
-    return {"status": "ok", "user": {"email": email, "name": display_name, "auth_method": "passcode"}}
+    return {
+        "status": "ok",
+        "user": {"id": user["id"], "email": user["email"], "name": user["full_name"]},
+    }
+
+
+@app.post("/auth/forgot-password")
+def forgot_password(req: ForgotPasswordRequest) -> dict[str, Any]:
+    email = validate_intermass_email(req.email)
+    user = get_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="No Intermass AI account found for this @intermass.ae email.")
+    code, expires = generate_otp_code()
+    set_reset_code(user["id"], code, expires)
+    sent = send_auth_email(
+        to_email=email,
+        subject="Intermass AI Password Reset Code",
+        body=f"Your Intermass AI password reset code is: {code}\n\nThis code expires in 15 minutes.",
+    )
+    payload: dict[str, Any] = {
+        "status": "reset_code_sent",
+        "email": email,
+        "email_sent": sent,
+        "message": (
+            f"Password reset code sent to {email}."
+            if sent
+            else f"SMTP email is not configured yet. Use reset code {code} to set a new password."
+        ),
+    }
+    if not sent:
+        payload["reset_code_preview"] = code
+    return payload
+
+
+@app.post("/auth/reset-password")
+def reset_password(req: ResetPasswordRequest) -> dict[str, Any]:
+    email = validate_intermass_email(req.email)
+    user = get_user_by_email(email)
+    if not user or not user.get("reset_code") or user["reset_code"] != req.code.strip():
+        raise HTTPException(status_code=400, detail="Invalid password reset code.")
+    if int(user.get("reset_expires") or 0) < int(time.time()):
+        raise HTTPException(status_code=400, detail="Password reset code has expired. Please request a new one.")
+
+    update_user_password(user["id"], hash_password(req.new_password))
+    return {"status": "password_updated", "message": "Password updated successfully. You can now sign in."}
 
 
 @app.post("/auth/logout")
@@ -301,19 +491,109 @@ async def microsoft_callback(
             raise HTTPException(status_code=401, detail=f"Microsoft Graph error: {me_resp.text[:250]}")
         me = me_resp.json()
 
-    email = (me.get("mail") or me.get("userPrincipalName") or "").strip().lower()
-    if not is_email_allowed(email):
-        raise HTTPException(status_code=403, detail=f"Account '{email}' is not authorized.")
-    name = (me.get("displayName") or email).strip()
+    email = validate_intermass_email(me.get("mail") or me.get("userPrincipalName") or "")
+    name = (me.get("displayName") or email.split("@", 1)[0]).strip()
+    user = get_user_by_email(email)
+    if not user:
+        user = create_user(
+            email=email,
+            full_name=name,
+            password_hash=hash_password(os.urandom(16).hex()),
+            is_verified=True,
+            auth_method="microsoft365",
+        )
+    elif not user["is_verified"]:
+        mark_user_verified(user["id"])
 
-    session_token = sign_session({"email": email, "name": name, "auth_method": "microsoft365"})
+    session_token = sign_session({"user_id": user["id"], "email": user["email"], "name": user["full_name"], "auth_method": "microsoft365"})
     resp = RedirectResponse(url="/", status_code=302)
     _set_session_cookie(resp, session_token, request)
     return resp
 
 
+# ---- Conversations & Attachments (Strictly Private Per Authenticated User) ----
+@app.get("/api/conversations")
+def api_list_conversations(user: dict[str, Any] = Depends(require_authenticated_user)) -> list[dict[str, Any]]:
+    return list_conversations(user["user_id"])
+
+
+@app.get("/api/conversations/{conversation_id}")
+def api_get_conversation(conversation_id: str, user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
+    conv = get_conversation(user["user_id"], conversation_id)
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return conv
+
+
+@app.patch("/api/conversations/{conversation_id}")
+def api_rename_conversation(
+    conversation_id: str,
+    req: RenameConversationRequest,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    updated = rename_conversation(user["user_id"], conversation_id, req.title)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return updated
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def api_delete_conversation(conversation_id: str, user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, str]:
+    if not delete_conversation(user["user_id"], conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"status": "deleted"}
+
+
+@app.delete("/api/conversations")
+def api_clear_conversations(user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, str]:
+    delete_all_conversations(user["user_id"])
+    return {"status": "cleared"}
+
+
+@app.post("/api/attachments/upload_json")
+def api_upload_attachment_json(
+    req: AttachmentUploadJsonRequest,
+    user: dict[str, Any] = Depends(require_authenticated_user),
+) -> dict[str, Any]:
+    try:
+        raw = base64.b64decode(req.content_base64)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid file upload encoding.") from exc
+
+    try:
+        processed = process_uploaded_file(req.filename, raw, req.mime_type)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    saved = save_attachment(
+        user_id=user["user_id"],
+        filename=processed["filename"],
+        ext=processed["ext"],
+        mime_type=processed["mime_type"],
+        file_size=processed["file_size"],
+        file_kind=processed["file_kind"],
+        extracted_text=processed["extracted_text"],
+        image_b64=processed["image_b64"],
+        summary_meta=processed["summary_meta"],
+        conversation_id=req.conversation_id,
+    )
+    return saved
+
+
+@app.delete("/api/attachments/{attachment_id}")
+def api_delete_attachment(attachment_id: str, user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, str]:
+    delete_attachment(user["user_id"], attachment_id)
+    return {"status": "deleted"}
+
+
+# ---- Departments, Settings & Knowledge Base Sync ----
+@app.get("/api/departments")
+def get_departments(_user: dict[str, Any] = Depends(require_authenticated_user)) -> list[dict[str, Any]]:
+    return [{"id": cfg.id, "name": cfg.name, "allowed_kb_folders": list(cfg.allowed_kb_folders)} for cfg in DEPARTMENTS.values()]
+
+
 @app.get("/api/settings")
-def get_settings(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
+def get_settings(_user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     or_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     return {
@@ -330,10 +610,7 @@ def get_settings(_user: dict[str, Any] | None = Depends(require_authenticated_us
 
 
 @app.post("/api/settings")
-def update_settings(
-    req: SettingsRequest,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
+def update_settings(req: SettingsRequest, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     expected_pin = os.getenv("ADMIN_PIN", "").strip()
     if expected_pin and (req.admin_pin or "").strip() != expected_pin:
         raise HTTPException(status_code=403, detail="Invalid Admin PIN.")
@@ -377,101 +654,13 @@ def update_settings(
     }
 
 
-@app.get("/api/departments")
-def get_departments() -> list[dict[str, Any]]:
-    return [
-        {
-            "id": cfg.id,
-            "name": cfg.name,
-            "allowed_kb_folders": list(cfg.allowed_kb_folders),
-            "tools": list_tools_for_department(cfg.id),
-        }
-        for cfg in DEPARTMENTS.values()
-    ]
-
-
-@app.get("/api/tools")
-def get_tools(department: str = "bim") -> list[dict[str, str]]:
-    if department not in DEPARTMENTS:
-        raise HTTPException(status_code=400, detail=f"Unknown department: {department}")
-    return list_tools_for_department(department)
-
-
-@app.post("/api/ingest")
-def ingest_document(
-    req: IngestRequest,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
-    if req.department not in DEPARTMENTS and req.department != "general":
-        raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
-    safe_name = Path(req.filename.strip()).name
-    if not safe_name.endswith((".md", ".txt")):
-        safe_name = f"{safe_name}.md"
-    target_dir = KNOWLEDGE_BASE_DIR / req.department
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target_path = target_dir / safe_name
-    target_path.write_text(req.content, encoding="utf-8")
-    total_chunks = rag_engine.rebuild_index()
-    return {"status": "indexed", "file": f"{req.department}/{safe_name}", "total_chunks": total_chunks}
-
-
-@app.post("/api/upload_json")
-def upload_document_json(
-    req: UploadBase64Request,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
-    if req.department not in DEPARTMENTS and req.department != "general":
-        raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
-    safe_name = Path(req.filename.strip()).name
-    suffix = Path(safe_name).suffix.lower()
-    if suffix not in SUPPORTED_EXTENSIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported format '{suffix}'. Supported: {', '.join(sorted(SUPPORTED_EXTENSIONS))}",
-        )
-    try:
-        raw = base64.b64decode(req.content_base64)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail="Invalid file encoding.") from exc
-
-    target_dir = KNOWLEDGE_BASE_DIR / req.department
-    target_dir.mkdir(parents=True, exist_ok=True)
-    target_path = target_dir / safe_name
-    target_path.write_bytes(raw)
-
-    total_chunks = rag_engine.rebuild_index()
-    after_count = sum(1 for c in rag_engine.chunks if c.department == req.department and c.filename == safe_name)
-
-    warning = ""
-    if after_count == 0:
-        warning = "Saved file, but 0 text chunks were extracted (scanned image PDFs need OCR)."
-
-    return {
-        "status": "indexed",
-        "file": f"{req.department}/{safe_name}",
-        "added_chunks": after_count,
-        "total_chunks": total_chunks,
-        "warning": warning,
-    }
-
-
-
-class SyncSourceRequest(BaseModel):
-    department: str
-    url: str = Field(..., min_length=8)
-    label: str = ""
-
-
 @app.get("/api/sync/sources")
-def api_list_sync_sources(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
+def api_list_sync_sources(_user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     return get_sync_status()
 
 
 @app.post("/api/sync/sources")
-async def api_add_sync_source(
-    req: SyncSourceRequest,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
+async def api_add_sync_source(req: SyncSourceRequest, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     try:
         add_sync_source(req.department, req.url, req.label)
     except ValueError as exc:
@@ -481,26 +670,36 @@ async def api_add_sync_source(
 
 
 @app.delete("/api/sync/sources")
-def api_remove_sync_source(
-    department: str,
-    url: str,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
+def api_remove_sync_source(department: str, url: str, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     remove_sync_source(department, url)
     return get_sync_status()
 
 
 @app.post("/api/sync/now")
-async def api_sync_now(_user: dict[str, Any] | None = Depends(require_authenticated_user)) -> dict[str, Any]:
+async def api_sync_now(_user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     sync_res = await sync_all_sources(rag_engine)
     return {**get_sync_status(), **sync_res}
 
 
+@app.post("/api/upload_json")
+def upload_document_json(req: UploadBase64Request, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
+    if req.department not in DEPARTMENTS and req.department != "general":
+        raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
+    safe_name = Path(req.filename.strip()).name
+    suffix = Path(safe_name).suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported KB format '{suffix}'.")
+    raw = base64.b64decode(req.content_base64)
+    target_dir = KNOWLEDGE_BASE_DIR / req.department
+    target_dir.mkdir(parents=True, exist_ok=True)
+    (target_dir / safe_name).write_bytes(raw)
+    total_chunks = rag_engine.rebuild_index()
+    after_count = sum(1 for c in rag_engine.chunks if c.department == req.department and c.filename == safe_name)
+    return {"status": "indexed", "file": f"{req.department}/{safe_name}", "added_chunks": after_count, "total_chunks": total_chunks}
+
+
 @app.post("/api/ingest_url")
-async def ingest_url(
-    req: IngestUrlRequest,
-    _user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
+async def ingest_url(req: IngestUrlRequest, _user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     if req.department not in DEPARTMENTS and req.department != "general":
         raise HTTPException(status_code=400, detail=f"Invalid department folder: {req.department}")
     try:
@@ -509,113 +708,142 @@ async def ingest_url(
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}") from exc
-
     total_chunks = rag_engine.rebuild_index()
     files = result.get("files", [])
-    fname = result["filename"]
-    after_count = sum(1 for c in rag_engine.chunks if c.department == req.department and c.filename in files)
-    warning = "" if after_count > 0 else "Fetched link, but 0 text chunks were extracted."
-    if result.get("errors"):
-        warning = (warning + " " if warning else "") + f"Skipped {len(result['errors'])} item(s)."
     return {
         "status": "indexed",
-        "file": f"{req.department}/{fname}" if not result.get("is_folder") else f"{req.department}/({len(files)} files synced)",
-        "files_synced": len(files),
-        "added_chunks": after_count,
+        "file": f"{req.department}/{result['filename']}" if not result.get("is_folder") else f"{req.department}/({len(files)} files synced)",
         "total_chunks": total_chunks,
-        "warning": warning,
     }
 
 
+# ---- Main Chat Route ----
 @app.post("/api/chat")
-async def chat(
-    req: ChatRequest,
-    user: dict[str, Any] | None = Depends(require_authenticated_user),
-) -> dict[str, Any]:
+async def chat(req: ChatRequest, user: dict[str, Any] = Depends(require_authenticated_user)) -> dict[str, Any]:
     dept_cfg = DEPARTMENTS.get(req.department)
     if not dept_cfg:
         raise HTTPException(status_code=400, detail=f"Unknown department: {req.department}")
 
-    selected_tool = req.tool_name
-    if not selected_tool:
-        if ORG_GRAPHIC_RE.search(req.query):
-            selected_tool = "create_graphic_design"
-        elif IMAGE_GEN_RE.search(req.query):
-            selected_tool = "generate_image"
+    query_text = req.query.strip()
+    if not query_text and not req.attachment_ids:
+        raise HTTPException(status_code=400, detail="Please enter a message or attach a document.")
 
-    rag_hits = [] if selected_tool in {"generate_image", "create_graphic_design"} else rag_engine.search(req.query, department_id=req.department, top_k=4)
+    effective_query = query_text or "Please analyze, summarize, and highlight key findings from the attached document(s)."
+    user_id = user["user_id"]
+
+    # Resolve or create private conversation
+    conv = get_conversation(user_id, req.conversation_id) if req.conversation_id else None
+    if not conv:
+        title_seed = query_text or "Document Analysis"
+        conv = create_conversation(user_id, title_seed[:52], req.department)
+        conv["messages"] = []
+    conv_id = conv["id"]
+
+    # Bind any newly uploaded attachments to this conversation
+    if req.attachment_ids:
+        bind_attachments_to_conversation(user_id, req.attachment_ids, conv_id)
+
+    all_attachments = get_attachments_for_conversation(user_id, conv_id, req.attachment_ids)
+    new_att_meta = [
+        {
+            "id": a["id"],
+            "filename": a["filename"],
+            "ext": a["ext"],
+            "file_kind": a["file_kind"],
+            "summary_meta": a["summary_meta"],
+            "file_size": a["file_size"],
+        }
+        for a in all_attachments
+        if a["id"] in set(req.attachment_ids)
+    ]
+
+    # Build prior history from persisted conversation
+    prior_history = [{"role": m["role"], "text": m["text"]} for m in conv.get("messages", [])[-10:]]
+
+    # Save user message
+    add_message(
+        conversation_id=conv_id,
+        role="user",
+        content=query_text or f"Uploaded {len(new_att_meta)} file(s) for analysis.",
+        attachments=new_att_meta,
+    )
+
+    # Check if explicit image generation request (when no documents are attached)
+    if not req.attachment_ids and IMAGE_GEN_RE.search(effective_query):
+        tool_result = await generate_ai_image(effective_query)
+        if not tool_result.get("image_data_url") and not tool_result.get("svg"):
+            svg_fallback = execute_mcp_tool("create_graphic_design", req.department, {"title": "Intermass Visual", "subtitle": effective_query[:60]})
+            tool_result["svg"] = svg_fallback["svg"]
+        answer_text = f"Here is your generated design for **{tool_result.get('prompt', effective_query)}**. You can download it below."
+        provider_name = tool_result.get("provider", "image-gen")
+        add_message(conversation_id=conv_id, role="assistant", content=answer_text, tool_result=tool_result, provider=provider_name)
+        return {
+            "conversation_id": conv_id,
+            "conversation_title": conv["title"],
+            "department": dept_cfg.name,
+            "provider": provider_name,
+            "answer": answer_text,
+            "sources": [],
+            "attachments": new_att_meta,
+            "tool_result": tool_result,
+        }
+
+    rag_hits = rag_engine.search(effective_query, department_id=req.department, top_k=4)
 
     web_results: list[dict[str, str]] = []
-    web_error = ""
-    if req.enable_web_search:
-        web_payload = await search_web(req.query, max_results=5)
-        web_results = web_payload["results"]
-        web_error = web_payload["error"]
-
-    pasted_urls = URL_IN_CHAT_RE.findall(req.query)
+    pasted_urls = URL_IN_CHAT_RE.findall(effective_query)
     if pasted_urls:
         try:
             fetched = await fetch_and_save_url(pasted_urls[0], req.department)
             rag_engine.rebuild_index()
-            saved_text = fetched["path"].read_text(encoding="utf-8", errors="ignore")[:1800] if fetched["path"].suffix in {".txt", ".md", ".csv"} else f"Saved {fetched['filename']}"
-            web_results.insert(0, {"title": fetched["filename"], "url": pasted_urls[0], "snippet": saved_text})
+            saved_text = (
+                fetched["path"].read_text(encoding="utf-8", errors="ignore")[:2400]
+                if fetched["path"].suffix in {".txt", ".md", ".csv"}
+                else f"Saved {fetched['filename']}"
+            )
+            web_results.append({"title": fetched["filename"], "url": pasted_urls[0], "snippet": saved_text})
         except Exception as exc:
-            web_results.insert(0, {"title": "Link Notice", "url": pasted_urls[0], "snippet": str(exc)})
-
-    tool_result: dict[str, Any] | None = None
-    if selected_tool == "generate_image":
-        tool_result = await generate_ai_image(req.query)
-        if not tool_result.get("image_data_url") and not tool_result.get("svg"):
-            svg_fallback = execute_mcp_tool("create_graphic_design", req.department, {"title": "Intermass AI Visual", "subtitle": req.query[:60]})
-            tool_result["svg"] = svg_fallback["svg"]
-        return {
-            "department": dept_cfg.name,
-            "provider": tool_result.get("provider", "image-gen"),
-            "answer": f"Here is your generated design for **{tool_result.get('prompt', req.query)}**. You can download it below in **JPEG**, **PNG**, or **SVG**.",
-            "sources": [],
-            "web_results": [],
-            "web_error": "",
-            "tool_result": tool_result,
-        }
-    elif selected_tool:
-        try:
-            tool_result = execute_mcp_tool(selected_tool, req.department, req.tool_params)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            web_results.append({"title": "Link Notice", "url": pasted_urls[0], "snippet": str(exc)})
 
     try:
         llm_out = await generate_answer(
             system_prompt=dept_cfg.system_prompt,
-            user_query=req.query,
+            user_query=effective_query,
             rag_chunks=rag_hits,
-            tool_result=tool_result,
             web_results=web_results,
-            history=req.history,
+            history=prior_history,
+            attachments=all_attachments,
         )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    active_email = user["email"] if user else req.user_email
+    add_message(
+        conversation_id=conv_id,
+        role="assistant",
+        content=llm_out["answer"],
+        sources=rag_hits,
+        provider=llm_out["provider"],
+    )
+
     _write_audit_log(
         {
-            "user_email": active_email,
+            "user_email": user["email"],
             "department": req.department,
-            "query": req.query,
-            "tool_name": selected_tool,
-            "web_search": req.enable_web_search,
+            "conversation_id": conv_id,
+            "query": effective_query[:200],
+            "attachments": [a["filename"] for a in new_att_meta],
             "sources": [h["doc_id"] for h in rag_hits],
             "provider": llm_out["provider"],
         }
     )
 
     return {
+        "conversation_id": conv_id,
+        "conversation_title": conv["title"],
         "department": dept_cfg.name,
         "provider": llm_out["provider"],
         "answer": llm_out["answer"],
         "sources": rag_hits,
-        "web_results": web_results,
-        "web_error": web_error,
-        "tool_result": tool_result,
+        "attachments": new_att_meta,
+        "tool_result": None,
     }
