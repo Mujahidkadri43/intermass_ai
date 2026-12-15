@@ -1,152 +1,163 @@
 from __future__ import annotations
 
 import base64
-import os
+import sqlite3
 from pathlib import Path
+
 from fastapi.testclient import TestClient
 
-from app.image_gen import strip_image_trigger
+from app.database import DB_PATH, init_db
 from app.main import app
-from app.url_ingestor import normalize_cloud_url
-from app.web_search import parse_ddg_html
 
 
-def run_tests() -> None:
+def _reset_db() -> None:
+    if DB_PATH.exists():
+        DB_PATH.unlink()
+    init_db()
+
+
+def run_smoke_tests() -> None:
+    _reset_db()
     client = TestClient(app)
 
-    # 1. Health check
-    health = client.get("/api/health")
-    assert health.status_code == 200, health.text
-    assert health.json()["indexed_chunks"] >= 4
+    # 1. Health & OpenRouter default
+    r = client.get("/api/health")
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["version"] == "4.0.0", h
+    assert h["default_provider"] == "openrouter", h
+    assert h["required_domain"] == "intermass.ae", h
 
-    # 2. RBAC isolation: site_qaqc must NOT retrieve tendering_qs commercial docs
-    qa_resp = client.post(
-        "/api/chat",
-        json={"query": "tender unit rates margin", "department": "site_qaqc"},
+    # 2. Reject non-@intermass.ae email
+    r = client.post(
+        "/auth/register",
+        json={"full_name": "External User", "email": "outsider@gmail.com", "password": "Password123!"},
     )
-    assert qa_resp.status_code == 200, qa_resp.text
-    for src in qa_resp.json()["sources"]:
-        assert src["department"] != "tendering_qs", "RBAC leak detected!"
+    assert r.status_code == 403, f"Expected 403 for gmail, got {r.status_code}"
 
-    # 3. Tendering QS CAN retrieve tendering_qs commercial docs
-    qs_resp = client.post(
-        "/api/chat",
-        json={"query": "tender unit rates margin BOQ", "department": "tendering_qs"},
+    # 3. Register & verify User 1 (becomes Admin automatically)
+    r = client.post(
+        "/auth/register",
+        json={"full_name": "Mujahid Admin", "email": "mujahid@intermass.ae", "password": "Password123!"},
     )
-    assert qs_resp.status_code == 200, qs_resp.text
-    assert any(s["department"] == "tendering_qs" for s in qs_resp.json()["sources"])
+    assert r.status_code == 200, r.text
+    code1 = r.json()["verification_code_preview"]
+    r = client.post("/auth/verify-email", json={"email": "mujahid@intermass.ae", "code": code1})
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["is_admin"] is True
 
-    # 4. MCP tool execution & Graphic Design SVG tool
-    bim_tool = client.post(
-        "/api/chat",
+    # 4. Verify OpenRouter is permanent global default & employee-safe endpoint hides keys
+    r = client.get("/api/providers/available")
+    assert r.status_code == 200, r.text
+    avail = r.json()
+    assert avail["default_provider_id"] == "openrouter"
+    for p in avail["providers"]:
+        assert "api_key" not in p
+        assert "masked_api_key" not in p
+        assert "encrypted_api_key" not in p
+
+    # 5. Admin stores OpenRouter key -> verify encrypted in SQLite & masked in API response
+    fake_or_key = "sk-or-v1-supersecretkey123456789999"
+    r = client.put(
+        "/api/admin/providers/openrouter",
+        json={"api_key": fake_or_key},
+    )
+    assert r.status_code == 200, r.text
+    updated_or = r.json()
+    assert "api_key" not in updated_or
+    assert updated_or["masked_api_key"] == "sk-o...9999", updated_or
+    assert updated_or["has_api_key"] is True
+
+    conn = sqlite3.connect(str(DB_PATH))
+    enc_val = conn.execute("SELECT encrypted_api_key FROM ai_providers WHERE id='openrouter'").fetchone()[0]
+    conn.close()
+    assert enc_val.startswith("enc:v1:"), f"Expected encrypted key, got {enc_val}"
+    assert fake_or_key not in enc_val
+
+    # 6. Admin CRUD: create custom OpenAI-compatible provider, update, delete; block deleting default
+    r = client.post(
+        "/api/admin/providers",
         json={
-            "query": "Audit Revit model 3008-S420",
-            "department": "bim",
-            "tool_name": "audit_revit_model",
-            "tool_params": {"project_code": "3008-S420"},
+            "id": "vllm-local",
+            "name": "Intermass vLLM",
+            "protocol": "openai_compat",
+            "api_endpoint": "http://10.0.0.50:8000/v1",
+            "default_model": "qwen2.5-32b",
+            "approved_for_confidential": True,
         },
     )
-    assert bim_tool.status_code == 200, bim_tool.text
-    assert bim_tool.json()["tool_result"]["checks"]["workset_compliance"] == "PASS"
+    assert r.status_code == 200, r.text
+    r = client.delete("/api/admin/providers/openrouter")
+    assert r.status_code == 400, "Must block deleting active global default provider"
+    r = client.delete("/api/admin/providers/vllm-local")
+    assert r.status_code == 200, r.text
 
-    gfx_tool = client.post(
+    # 7. Upload CSV attachment & verify Confidential Document Guard blocks unapproved provider
+    csv_b64 = base64.b64encode(b"Item,Qty,Unit\nConcrete,120,m3\nSteel,15,ton\n").decode("ascii")
+    r = client.post(
+        "/api/attachments/upload_json",
+        json={"filename": "boq_sample.csv", "content_base64": csv_b64, "mime_type": "text/csv"},
+    )
+    assert r.status_code == 200, r.text
+    att_id = r.json()["id"]
+
+    # Enable strict confidential mode & verify chat with attachment to unapproved OpenRouter is blocked (403)
+    r = client.put("/api/admin/settings", json={"strict_confidential_mode": True})
+    assert r.status_code == 200, r.text
+    r = client.post(
         "/api/chat",
-        json={
-            "query": "Create org chart",
-            "department": "bim",
-            "tool_name": "create_graphic_design",
-            "history": [{"role": "user", "text": "hello"}],
-        },
+        json={"query": "Summarize this BOQ", "department": "tendering_qs", "attachment_ids": [att_id]},
     )
-    assert gfx_tool.status_code == 200, gfx_tool.text
-    assert "<svg" in gfx_tool.json()["tool_result"]["svg"]
+    assert r.status_code == 403, f"Expected 403 Confidential Guard, got {r.status_code}: {r.text}"
 
-    forbidden_tool = client.post(
+    # Verify usage monitoring logged the blocked confidential attempt
+    r = client.get("/api/admin/usage?period=daily")
+    assert r.status_code == 200, r.text
+    usage = r.json()
+    assert usage["totals"]["failed_requests"] >= 1, usage
+
+    # Disable strict confidential mode & clear OpenRouter key to test Demo fallback chat + conversation persistence
+    client.put("/api/admin/settings", json={"strict_confidential_mode": False})
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.execute("UPDATE ai_providers SET encrypted_api_key='' WHERE id='openrouter'")
+    conn.commit()
+    conn.close()
+
+    r = client.post(
         "/api/chat",
-        json={
-            "query": "Check BOQ",
-            "department": "site_qaqc",
-            "tool_name": "check_boq_vs_spec",
-        },
+        json={"query": "Summarize BOQ", "department": "tendering_qs", "attachment_ids": [att_id], "provider_id": "groq"},
     )
-    assert forbidden_tool.status_code == 403
+    assert r.status_code == 200, r.text
+    chat_data = r.json()
+    conv_id = chat_data["conversation_id"]
+    assert "boq_sample.csv" in chat_data["answer"]
 
-    # 5. Base64 JSON upload test (CSV)
-    csv_b64 = base64.b64encode(b"Tag,Width,Height\nAL-02,900,3200\n").decode("ascii")
-    up_resp = client.post(
-        "/api/upload_json",
-        json={"department": "bim", "filename": "test_doors.csv", "content_base64": csv_b64},
+    # Verify temporary provider_id='groq' did NOT change global default (still openrouter)
+    r = client.get("/api/providers/available")
+    assert r.json()["default_provider_id"] == "openrouter"
+
+    # 8. Register & verify User 2 (regular non-admin employee)
+    client2 = TestClient(app)
+    r = client2.post(
+        "/auth/register",
+        json={"full_name": "Engineer Two", "email": "eng2@intermass.ae", "password": "Password123!"},
     )
-    assert up_resp.status_code == 200, up_resp.text
-    assert up_resp.json()["added_chunks"] >= 1
+    assert r.status_code == 200, r.text
+    code2 = r.json()["verification_code_preview"]
+    r = client2.post("/auth/verify-email", json={"email": "eng2@intermass.ae", "code": code2})
+    assert r.status_code == 200, r.text
+    assert r.json()["user"]["is_admin"] is False
 
-    # 6. Web search HTML parser check
-    sample_html = (
-        '<a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fuae-code">UAE Code</a>'
-        '<a class="result__snippet">Fire &amp; Life Safety Guide</a>'
-    )
-    parsed = parse_ddg_html(sample_html)
-    assert len(parsed) == 1 and parsed[0]["url"] == "https://example.com/uae-code"
+    # Verify strict Admin RBAC: non-admin receives 403 on all admin routes
+    assert client2.get("/api/admin/providers").status_code == 403
+    assert client2.put("/api/admin/settings", json={"default_provider_id": "groq"}).status_code == 403
+    assert client2.get("/api/admin/usage").status_code == 403
 
-    # 7. Cloud URL normalizer checks
-    gd_url, _ = normalize_cloud_url("https://drive.google.com/file/d/abc123XYZ/view?usp=sharing")
-    assert gd_url == "https://drive.google.com/uc?export=download&id=abc123XYZ"
-    gdoc_url, ext = normalize_cloud_url("https://docs.google.com/document/d/doc999/edit")
-    assert gdoc_url == "https://docs.google.com/document/d/doc999/export?format=txt" and ext == ".txt"
-    od_url, _ = normalize_cloud_url("https://contoso.sharepoint.com/:b:/s/eng/file.pdf?e=123")
-    assert "download=1" in od_url
+    # Verify private conversation isolation: User 2 cannot read User 1's conversation
+    assert client2.get(f"/api/conversations/{conv_id}").status_code == 404
 
-    # 8. Image trigger stripping & Gemini provider guard
-    assert strip_image_trigger("create image of a flat 2D vector logo") == "a flat 2D vector logo"
-    prev_provider = os.environ.get("LLM_PROVIDER")
-    prev_key = os.environ.get("GEMINI_API_KEY")
-    try:
-        os.environ["LLM_PROVIDER"] = "gemini"
-        os.environ["GEMINI_API_KEY"] = ""
-        try:
-            client.post("/api/chat", json={"query": "hello", "department": "bim"})
-            assert False, "Expected RuntimeError when GEMINI_API_KEY is missing"
-        except RuntimeError as exc:
-            assert "GEMINI_API_KEY" in str(exc)
-    finally:
-        if prev_provider is None:
-            os.environ.pop("LLM_PROVIDER", None)
-        else:
-            os.environ["LLM_PROVIDER"] = prev_provider
-        if prev_key is None:
-            os.environ.pop("GEMINI_API_KEY", None)
-        else:
-            os.environ["GEMINI_API_KEY"] = prev_key
-
-
-    # 9. In-app AI settings API check
-    env_file = Path(".env")
-    had_env = env_file.exists()
-    old_env_text = env_file.read_text(encoding="utf-8") if had_env else ""
-    try:
-        s_get = client.get("/api/settings")
-        assert s_get.status_code == 200, s_get.text
-        s_post = client.post(
-            "/api/settings",
-            json={
-                "provider": "gemini",
-                "gemini_api_key": "AIzaSyTestKey12345678",
-                "gemini_model": "gemini-2.5-flash",
-                "gemini_image_model": "gemini-2.5-flash-image",
-            },
-        )
-        assert s_post.status_code == 200, s_post.text
-        assert s_post.json()["masked_gemini_key"] == "AIza...5678"
-    finally:
-        if had_env:
-            env_file.write_text(old_env_text, encoding="utf-8")
-        elif env_file.exists():
-            env_file.unlink()
-        os.environ.pop("GEMINI_API_KEY", None)
-        os.environ.pop("LLM_PROVIDER", None)
-
-    print("ALL SMOKE TESTS PASSED")
+    print("ALL INTERMASS AI v4.0.0 SMOKE TESTS PASSED!")
 
 
 if __name__ == "__main__":
-    run_tests()
+    run_smoke_tests()
