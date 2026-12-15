@@ -1718,12 +1718,13 @@
               if (!streamBubble) {
                 hideThinking();
                 appendMessageDOM({ role: 'assistant', text: '' });
-                const allBubbles = document.querySelectorAll('#chatContainer .msg-row.assistant .msg-bubble');
-                streamBubble = allBubbles[allBubbles.length - 1] || null;
+                const allBodies = document.querySelectorAll('#chatContainer .msg-row.assistant .msg-assistant-body');
+                streamBubble = allBodies[allBodies.length - 1] || null;
               }
               streamedText += payload.text;
               if (streamBubble) {
-                streamBubble.innerHTML = renderMarkdown(streamedText);
+                const rendered = renderMarkdown(streamedText);
+                streamBubble.innerHTML = rendered.html || '';
                 const chatBox = document.getElementById('chatContainer');
                 chatBox.scrollTop = chatBox.scrollHeight;
               }
