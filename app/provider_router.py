@@ -509,6 +509,35 @@ async def test_provider_connection(provider_id: str) -> dict[str, Any]:
                     return {"ok": False, "message": f"Claude returned HTTP {resp.status_code}: {resp.text[:180]}", "models": []}
                 discovered_models = [str(m.get("id", "")) for m in (resp.json().get("data") or []) if m.get("id")][:25]
 
+            elif protocol == "cloudflare":
+                # Cloudflare Workers AI does not support GET /ai/v1/models (returns HTTP 405).
+                # Use GET /ai/models/search (with /v1 stripped) to verify token + list models,
+                # and fall back to a minimal POST /chat/completions probe if needed.
+                cf_base = endpoint.replace("/chat/completions", "").rstrip("/")
+                if cf_base.endswith("/ai/v1"):
+                    search_url = cf_base[:-3] + "/models/search?per_page=25"
+                else:
+                    search_url = cf_base + "/models/search?per_page=25"
+                resp = await client.get(search_url, headers={"Authorization": f"Bearer {api_key}"})
+                if resp.status_code == 200:
+                    raw_cf = resp.json().get("result") or []
+                    discovered_models = [str(m.get("name", "")) for m in raw_cf if isinstance(m, dict) and m.get("name")][:25]
+                else:
+                    # Fallback: minimal chat completion test
+                    chat_url = endpoint if endpoint.endswith("/chat/completions") else f"{endpoint}/chat/completions"
+                    probe = await client.post(
+                        chat_url,
+                        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                        json={
+                            "model": prov["default_model"],
+                            "messages": [{"role": "user", "content": "hi"}],
+                            "max_tokens": 5,
+                        },
+                    )
+                    if probe.status_code >= 400:
+                        return {"ok": False, "message": f"Cloudflare Workers AI returned HTTP {probe.status_code}: {probe.text[:180]}", "models": []}
+                    discovered_models = [prov["default_model"]]
+
             else:
                 # openrouter, openai_compat, cloudflare
                 models_url = endpoint.replace("/chat/completions", "") + "/models"
