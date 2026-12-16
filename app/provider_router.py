@@ -194,7 +194,9 @@ async def _call_single_provider(
         pt = int(usage.get("promptTokenCount") or 0)
         ct = int(usage.get("candidatesTokenCount") or 0)
         tt = int(usage.get("totalTokenCount") or (pt + ct))
-        return {"answer": answer_text or "(Empty response)", "used_model": model, "prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt}
+        if not answer_text:
+            raise ProviderCallError(f"{provider['name']} returned an empty response.", status_code=502)
+        return {"answer": answer_text, "used_model": model, "prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt}
 
     if protocol in {"openrouter", "openai_compat", "cloudflare"}:
         if image_attachments:
@@ -236,7 +238,9 @@ async def _call_single_provider(
         pt = int(usage.get("prompt_tokens") or 0)
         ct = int(usage.get("completion_tokens") or 0)
         tt = int(usage.get("total_tokens") or (pt + ct))
-        return {"answer": answer_text or "(Empty response)", "used_model": used_model, "prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt}
+        if not answer_text:
+            raise ProviderCallError(f"{provider['name']} returned an empty response.", status_code=502)
+        return {"answer": answer_text, "used_model": used_model, "prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt}
 
     if protocol == "claude":
         if image_attachments:
@@ -658,27 +662,28 @@ async def _stream_openai_compat(
     messages_payload = [{"role": "system", "content": system_prompt}, *chat_messages, {"role": "user", "content": user_content}]
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     if protocol == "openrouter":
-        headers["HTTP-Referer"] = os.getenv("PUBLIC_BASE_URL", "https://ai.intermass.ae")
+        headers["HTTP-Referer"] = os.getenv("PUBLIC_BASE_URL", "https://ai.intermass.ae").strip() or "https://ai.intermass.ae"
         headers["X-Title"] = "Intermass AI Enterprise Portal"
 
     payload: dict[str, Any] = {
         "model": model,
         "messages": messages_payload,
         "temperature": 0.3,
-        "max_tokens": 2048,
+        "max_tokens": 4096,
         "stream": True,
     }
     if protocol == "openrouter":
         payload["stream_options"] = {"include_usage": True}
-        if enforce_zdr:
+        if enforce_zdr and ":free" not in model and model != "openrouter/free":
             payload["provider"] = {"zdr": True, "data_collection": "deny"}
 
+    chat_url = endpoint if endpoint.endswith("/chat/completions") else f"{endpoint}/chat/completions"
     client = get_shared_http_client()
     full_chunks: list[str] = []
     used_model = model
     pt = ct = tt = 0
 
-    async with client.stream("POST", f"{endpoint}/chat/completions", headers=headers, json=payload) as resp:
+    async with client.stream("POST", chat_url, headers=headers, json=payload) as resp:
         if resp.status_code >= 400:
             err_body = (await resp.aread()).decode("utf-8", errors="ignore")[:260]
             raise ProviderCallError(
@@ -696,6 +701,9 @@ async def _stream_openai_compat(
                 evt = json.loads(raw_data)
             except Exception:
                 continue
+            if isinstance(evt.get("error"), dict):
+                err_msg = evt["error"].get("message") or str(evt["error"])
+                raise ProviderCallError(f"{provider['name']} stream error: {err_msg}", status_code=502)
             if evt.get("model"):
                 used_model = evt["model"]
             usage = evt.get("usage")
@@ -705,12 +713,22 @@ async def _stream_openai_compat(
                 tt = int(usage.get("total_tokens") or (pt + ct))
             choices = evt.get("choices") or []
             if choices:
-                delta = (choices[0].get("delta") or {}).get("content")
+                choice0 = choices[0]
+                delta_obj = choice0.get("delta") or {}
+                delta = delta_obj.get("content")
+                if not delta and isinstance(choice0.get("message"), dict):
+                    delta = choice0["message"].get("content")
+                if isinstance(delta, list):
+                    delta = "".join(
+                        p.get("text", "") for p in delta if isinstance(p, dict) and p.get("text")
+                    )
                 if delta:
                     full_chunks.append(delta)
                     yield {"type": "delta", "text": delta}
 
-    answer_text = "".join(full_chunks).strip() or "(Empty response)"
+    answer_text = "".join(full_chunks).strip()
+    if not answer_text:
+        raise ProviderCallError(f"{provider['name']} returned an empty stream.", status_code=502)
     if tt == 0:
         tt = pt + ct
     yield {
@@ -795,22 +813,39 @@ async def route_chat_stream(
         is_fallback = idx > 0
         start_ts = time.perf_counter()
         protocol = (prov.get("protocol") or "").lower()
+        emitted_any = False
         try:
             res: dict[str, Any] | None = None
             if protocol in {"openrouter", "openai_compat"}:
-                async for ev in _stream_openai_compat(
-                    provider=prov,
-                    model=model,
-                    system_prompt=system_prompt,
-                    augmented_prompt=augmented_prompt,
-                    chat_messages=chat_messages,
-                    image_attachments=image_attachments,
-                    enforce_zdr=requires_confidential,
-                ):
-                    if ev["type"] == "delta":
-                        yield ev
-                    elif ev["type"] == "provider_done":
-                        res = ev["result"]
+                try:
+                    async for ev in _stream_openai_compat(
+                        provider=prov,
+                        model=model,
+                        system_prompt=system_prompt,
+                        augmented_prompt=augmented_prompt,
+                        chat_messages=chat_messages,
+                        image_attachments=image_attachments,
+                        enforce_zdr=requires_confidential,
+                    ):
+                        if ev["type"] == "delta":
+                            emitted_any = True
+                            yield ev
+                        elif ev["type"] == "provider_done":
+                            res = ev["result"]
+                except Exception:
+                    if emitted_any:
+                        raise
+                    # Auto-retry once via non-streaming call (handles free reasoning models that drop SSE)
+                    res = await _call_single_provider(
+                        provider=prov,
+                        model=model,
+                        system_prompt=system_prompt,
+                        augmented_prompt=augmented_prompt,
+                        chat_messages=chat_messages,
+                        image_attachments=image_attachments,
+                        enforce_zdr=requires_confidential,
+                    )
+                    yield {"type": "delta", "text": res["answer"]}
             else:
                 res = await _call_single_provider(
                     provider=prov,

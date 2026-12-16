@@ -151,8 +151,8 @@ DEFAULT_PROVIDERS_SEED: list[dict[str, Any]] = [
 
 DEFAULT_APP_SETTINGS: dict[str, Any] = {
     "default_provider_id": "openrouter",
-    "fallback_enabled": False,
-    "fallback_order": ["openrouter", "gemini", "groq"],
+    "fallback_enabled": True,
+    "fallback_order": ["openrouter", "gemini", "groq", "cloudflare", "cerebras", "meta-muse"],
     "strict_confidential_mode": False,
     "monthly_budget_usd": 0.0,
     "alert_threshold_pct": 80,
