@@ -1,0 +1,2274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Intermass AI</title>
+  <link rel="icon" href="/static/assets/logo-emblem.jpg" />
+  <style>
+    :root {
+      --bg-main: #ffffff;
+      --bg-sidebar: #f8f9fb;
+      --bg-surface: #f1f3f6;
+      --bg-card: #ffffff;
+      --bg-user: #f3f4f6;
+      --bg-hover: #eaecef;
+      --text-primary: #111827;
+      --text-secondary: #4b5563;
+      --text-muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #9b1c24;
+      --accent-hover: #7f161d;
+      --accent-soft: #fdf2f2;
+      --accent-text: #9b1c24;
+      --shadow-sm: 0 1px 3px rgba(17, 24, 39, 0.06);
+      --shadow-md: 0 8px 30px rgba(17, 24, 39, 0.08);
+      --code-bg: #111827;
+      --code-text: #f9fafb;
+      --radius-lg: 18px;
+      --radius-xl: 24px;
+    }
+
+    [data-theme="dark"] {
+      --bg-main: #131314;
+      --bg-sidebar: #1b1c1e;
+      --bg-surface: #252729;
+      --bg-card: #1e1f22;
+      --bg-user: #27292d;
+      --bg-hover: #2d3035;
+      --text-primary: #f3f4f6;
+      --text-secondary: #c7cbd1;
+      --text-muted: #9096a0;
+      --border: #2e3136;
+      --accent: #c9323b;
+      --accent-hover: #df434c;
+      --accent-soft: rgba(201, 50, 59, 0.16);
+      --accent-text: #f08087;
+      --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 12px 36px rgba(0, 0, 0, 0.45);
+      --code-bg: #1b1c1e;
+      --code-text: #f3f4f6;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-main); color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ================= DEDICATED LOGIN VIEW ================= */
+    .auth-screen {
+      min-height: 100vh; width: 100%;
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at top right, var(--accent-soft), transparent 45%), var(--bg-sidebar);
+    }
+    .auth-card {
+      width: 100%; max-width: 440px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 22px; padding: 34px 32px;
+      box-shadow: var(--shadow-md);
+    }
+    .auth-logo-wrap {
+      display: flex; justify-content: center; margin-bottom: 18px;
+    }
+    .auth-logo-box {
+      background: #ffffff; padding: 10px 16px; border-radius: 14px;
+      border: 1px solid #eceef2; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .auth-logo-box img {
+      height: 76px; width: auto; max-width: 100%; object-fit: contain; display: block;
+    }
+    .auth-title {
+      margin: 0 0 6px; font-size: 24px; font-weight: 700; text-align: center; letter-spacing: -0.02em;
+    }
+    .auth-sub {
+      margin: 0 0 22px; font-size: 13.5px; color: var(--text-muted); text-align: center; line-height: 1.5;
+    }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--bg-surface); padding: 4px; border-radius: 12px; margin-bottom: 18px;
+    }
+    .auth-tab {
+      border: none; background: transparent; color: var(--text-secondary);
+      padding: 8px 10px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+    .auth-tab.active {
+      background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-sm);
+    }
+    .field-label {
+      display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+      margin: 12px 0 6px;
+    }
+    .field-input {
+      width: 100%; padding: 11px 13px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--bg-main); color: var(--text-primary);
+      font-size: 14px; font-family: inherit; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .field-input:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+    .pw-wrap { position: relative; }
+    .pw-wrap .field-input { padding-right: 44px; }
+    .pw-toggle {
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; padding: 4px 6px; font-size: 13px; border-radius: 6px;
+    }
+    .pw-toggle:hover { color: var(--text-primary); background: var(--bg-surface); }
+    .auth-row-between {
+      display: flex; align-items: center; justify-content: space-between; margin-top: 10px;
+    }
+    .link-btn {
+      border: none; background: transparent; color: var(--accent-text);
+      font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    .primary-btn {
+      width: 100%; margin-top: 18px; padding: 12px 16px; border-radius: 12px;
+      border: none; background: var(--accent); color: #ffffff;
+      font-size: 14.5px; font-weight: 600; cursor: pointer; transition: background 0.15s, transform 0.1s;
+    }
+    .primary-btn:hover { background: var(--accent-hover); }
+    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .ms-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 11px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary);
+      font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+    }
+    .ms-btn:hover { background: var(--bg-hover); }
+    .auth-divider {
+      display: flex; align-items: center; gap: 10px; margin: 16px 0;
+      font-size: 12px; color: var(--text-muted);
+    }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+    .alert-box {
+      margin-top: 14px; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; display: none;
+    }
+    .alert-box.error { display: block; background: rgba(220, 38, 38, 0.1); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25); }
+    .alert-box.success { display: block; background: rgba(22, 163, 74, 0.1); color: #15803d; border: 1px solid rgba(22, 163, 74, 0.25); }
+    [data-theme="dark"] .alert-box.error { color: #fca5a5; }
+    [data-theme="dark"] .alert-box.success { color: #86efac; }
+    .domain-note {
+      margin-top: 16px; text-align: center; font-size: 12px; color: var(--text-muted);
+    }
+
+    /* ================= MAIN APP SHELL ================= */
+    .app-shell { display: none; height: 100vh; width: 100vw; overflow: hidden; }
+    .app-shell.visible { display: flex; }
+
+    .sidebar {
+      width: 280px; background: var(--bg-sidebar); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 14px 12px; flex-shrink: 0;
+      transition: width 0.2s ease, padding 0.2s ease;
+    }
+    .sidebar.collapsed { width: 0; padding: 14px 0; overflow: hidden; border-right: none; }
+
+    .brand-bar {
+      display: flex; align-items: center; justify-content: center;
+      background: #ffffff; border: 1px solid #e7e9ee; border-radius: 12px;
+      padding: 9px 12px; margin-bottom: 14px;
+    }
+    .brand-bar img {
+      height: 28px; width: auto; max-width: 100%; object-fit: contain; display: block;
+    }
+
+    .new-chat-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+      padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary);
+      font-size: 13.5px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-sm);
+    }
+    .new-chat-btn:hover { background: var(--bg-hover); }
+
+    .sidebar-section {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 8px 6px; font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);
+    }
+    .dept-select {
+      width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary); font-size: 13px; font-weight: 500;
+      outline: none; cursor: pointer;
+    }
+
+    .history-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+    .history-item {
+      display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px;
+      border-radius: 10px; font-size: 13px; color: var(--text-secondary); cursor: pointer;
+    }
+    .history-item:hover, .history-item.active { background: var(--bg-hover); color: var(--text-primary); }
+    .history-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+    .history-item:hover .history-actions, .history-item.active .history-actions { opacity: 1; }
+    .mini-icon-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      font-size: 12px; cursor: pointer; padding: 3px 5px; border-radius: 6px;
+    }
+    .mini-icon-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .mini-icon-btn.danger:hover { color: #dc2626; background: rgba(220, 38, 38, 0.12); }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--border); padding-top: 10px; margin-top: 8px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .sidebar-btn {
+      display: flex; align-items: center; justify-content: space-between; width: 100%;
+      padding: 8px 10px; border-radius: 9px; border: none; background: transparent;
+      color: var(--text-secondary); font-size: 13px; cursor: pointer;
+    }
+    .sidebar-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .user-card {
+      margin-top: 6px; padding: 8px 10px; border-radius: 10px;
+      background: var(--bg-card); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .user-meta { min-width: 0; }
+    .user-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-email { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .logout-btn {
+      border: none; background: transparent; color: var(--accent-text);
+      font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: 6px; flex-shrink: 0;
+    }
+    .logout-btn:hover { background: var(--accent-soft); }
+
+    /* ================= MAIN CHAT AREA ================= */
+    .main-area {
+      flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0; position: relative;
+    }
+    .topbar {
+      height: 58px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg-main);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 10px; border: none; background: transparent;
+      color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .icon-btn:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .topbar-logo-mobile {
+      display: none; background: #ffffff; padding: 4px 8px; border-radius: 8px; border: 1px solid #e5e7eb;
+    }
+    .topbar-logo-mobile img { height: 20px; display: block; object-fit: contain; }
+    .dept-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .status-chip {
+      font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
+    }
+
+    .chat-scroll { flex: 1; overflow-y: auto; padding: 24px 20px 28px; }
+    .chat-container { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+    .welcome-screen {
+      max-width: 740px; margin: 6vh auto 0; text-align: center; padding: 0 12px;
+    }
+    .welcome-logo {
+      display: inline-flex; background: #ffffff; padding: 10px 18px; border-radius: 16px;
+      border: 1px solid #e7e9ee; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .welcome-logo img { height: 54px; width: auto; object-fit: contain; display: block; }
+    .welcome-title {
+      font-size: 32px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 8px;
+    }
+    .welcome-sub {
+      font-size: 15.5px; color: var(--text-muted); margin: 0 0 28px; line-height: 1.5;
+    }
+    .starter-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; text-align: left;
+    }
+    .starter-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 15px 16px; cursor: pointer; color: var(--text-primary);
+      font-size: 13.5px; line-height: 1.45; transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+    }
+    .starter-card:hover { border-color: var(--accent); box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+    .starter-card small {
+      display: block; color: var(--accent-text); font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;
+    }
+
+    /* ================= MESSAGES ================= */
+    .msg-row { display: flex; gap: 14px; align-items: flex-start; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-user-wrap { max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .msg-bubble-user {
+      background: var(--bg-user); color: var(--text-primary);
+      padding: 12px 18px; border-radius: 20px 20px 6px 20px;
+      font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+    }
+    .msg-att-list { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .msg-att-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border);
+      font-size: 12px; color: var(--text-secondary);
+    }
+
+    .assistant-avatar {
+      width: 32px; height: 32px; border-radius: 10px; background: #ffffff;
+      border: 1px solid #e5e7eb; padding: 3px; flex-shrink: 0; margin-top: 2px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .assistant-avatar img { width: 100%; height: 100%; object-fit: contain; }
+    .msg-assistant-body { flex: 1; min-width: 0; font-size: 15px; line-height: 1.68; color: var(--text-primary); }
+    .msg-assistant-body p { margin: 0 0 11px; }
+    .msg-assistant-body h3, .msg-assistant-body h4 { margin: 14px 0 8px; font-weight: 700; }
+    .msg-assistant-body ul, .msg-assistant-body ol { margin: 6px 0 12px; padding-left: 22px; }
+    .msg-assistant-body li { margin-bottom: 4px; }
+    .msg-assistant-body code { background: var(--bg-surface); padding: 2px 6px; border-radius: 6px; font-size: 13px; }
+    .msg-assistant-body pre { background: var(--code-bg); color: var(--code-text); padding: 14px; border-radius: 12px; overflow-x: auto; font-size: 13px; }
+    .msg-assistant-body table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+    .msg-assistant-body th, .msg-assistant-body td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    .msg-assistant-body th { background: var(--bg-surface); font-weight: 600; }
+
+    .sources-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .source-chip {
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
+      background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border);
+    }
+
+    .thinking-pill {
+      display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px;
+      border-radius: 16px; background: var(--bg-sidebar); border: 1px solid var(--border);
+      font-size: 13.5px; color: var(--text-secondary);
+    }
+    .dots { display: inline-flex; gap: 4px; }
+    .dots span {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .dots span:nth-child(2) { animation-delay: 0.2s; }
+    .dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes bounce {
+      0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+
+    .graphic-card {
+      margin: 12px 0; background: var(--bg-sidebar); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; overflow: hidden;
+    }
+    .graphic-canvas svg, .graphic-canvas img { width: 100%; height: auto; display: block; border-radius: 10px; }
+    .graphic-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .dl-btn {
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-main); color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .dl-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+
+    /* ================= COMPOSER & DRAG-AND-DROP ================= */
+    .composer-wrap { padding: 10px 20px 18px; flex-shrink: 0; background: var(--bg-main); }
+    .composer-box {
+      max-width: 820px; margin: 0 auto;
+      background: var(--bg-card); border: 1.5px solid var(--border);
+      border-radius: var(--radius-xl); padding: 10px 14px 10px 14px;
+      box-shadow: var(--shadow-md); transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .composer-box:focus-within { border-color: var(--accent); }
+    .composer-box.drag-over {
+      border-color: var(--accent); border-style: dashed; background: var(--accent-soft);
+    }
+
+    .att-preview-strip {
+      display: none; flex-wrap: wrap; gap: 8px; padding-bottom: 10px;
+      margin-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .att-preview-strip.has-items { display: flex; }
+    .att-card {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--bg-sidebar); border: 1px solid var(--border);
+      border-radius: 12px; padding: 7px 10px; max-width: 250px; position: relative;
+    }
+    .att-card.error { border-color: #dc2626; background: rgba(220, 38, 38, 0.08); }
+    .att-thumb {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      background: var(--bg-surface); display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: var(--accent-text); flex-shrink: 0;
+    }
+    .att-info { min-width: 0; flex: 1; }
+    .att-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .att-meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .att-progress { height: 3px; background: var(--border); border-radius: 99px; margin-top: 4px; overflow: hidden; }
+    .att-progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.2s ease; }
+    .att-remove {
+      border: none; background: transparent; color: var(--text-muted);
+      cursor: pointer; font-size: 14px; padding: 2px 5px; border-radius: 6px; flex-shrink: 0;
+    }
+    .att-remove:hover { color: #dc2626; background: rgba(220, 38, 38, 0.12); }
+
+    .composer-row { display: flex; align-items: flex-end; gap: 10px; }
+    .paperclip-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: none;
+      background: transparent; color: var(--text-secondary);
+      cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: background 0.15s, color 0.15s;
+    }
+    .paperclip-btn:hover { background: var(--bg-surface); color: var(--accent-text); }
+    .composer-textarea {
+      flex: 1; border: none; outline: none; resize: none; background: transparent;
+      color: var(--text-primary); font-size: 15px; line-height: 1.5;
+      max-height: 180px; padding: 7px 2px; font-family: inherit;
+    }
+    .send-btn {
+      width: 38px; height: 38px; border-radius: 50%; border: none;
+      background: var(--accent); color: #ffffff; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .send-btn:hover { background: var(--accent-hover); }
+    .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .composer-hint {
+      max-width: 820px; margin: 7px auto 0; text-align: center;
+      font-size: 11.5px; color: var(--text-muted);
+    }
+
+    .drop-overlay {
+      display: none; position: absolute; inset: 0; z-index: 60;
+      background: rgba(17, 24, 39, 0.45); backdrop-filter: blur(3px);
+      align-items: center; justify-content: center; padding: 24px; pointer-events: none;
+    }
+    .drop-overlay.visible { display: flex; }
+    .drop-overlay-card {
+      background: var(--bg-card); border: 2px dashed var(--accent); border-radius: 22px;
+      padding: 36px 48px; text-align: center; box-shadow: var(--shadow-md);
+    }
+    .drop-overlay-card h3 { margin: 8px 0 6px; font-size: 19px; }
+    .drop-overlay-card p { margin: 0; font-size: 13.5px; color: var(--text-muted); }
+
+    /* ================= MODALS ================= */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(17, 24, 39, 0.55);
+      align-items: center; justify-content: center; z-index: 80; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 18px;
+      max-width: 500px; width: 100%; padding: 24px; box-shadow: var(--shadow-md); max-height: 90vh; overflow-y: auto;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .btn-secondary {
+      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-primary); font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .btn-secondary:hover { background: var(--bg-surface); }
+    .btn-primary {
+      padding: 9px 16px; border-radius: 10px; border: none;
+      background: var(--accent); color: #ffffff; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    /* ================= V4 PROVIDER SWITCHER & ADMIN MODAL ================= */
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .model-switcher {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: 11px; padding: 3px 6px;
+    }
+    .model-switcher select {
+      border: none; background: transparent; color: var(--text-primary);
+      font-size: 12.5px; font-weight: 600; outline: none; cursor: pointer;
+      max-width: 175px; padding: 3px 2px;
+    }
+    .model-switcher select option { background: var(--bg-card); color: var(--text-primary); }
+    .cap-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .cap-badge.ok { color: #15803d; border-color: rgba(22, 163, 74, 0.35); background: rgba(22, 163, 74, 0.08); }
+    .cap-badge.warn { color: #b45309; border-color: rgba(217, 119, 6, 0.35); background: rgba(217, 119, 6, 0.09); }
+    [data-theme="dark"] .cap-badge.ok { color: #86efac; }
+    [data-theme="dark"] .cap-badge.warn { color: #fcd34d; }
+
+    .fallback-banner {
+      margin-bottom: 10px; padding: 8px 12px; border-radius: 10px;
+      font-size: 12.5px; line-height: 1.4;
+      background: rgba(217, 119, 6, 0.1); color: #92400e;
+      border: 1px solid rgba(217, 119, 6, 0.3);
+    }
+    [data-theme="dark"] .fallback-banner { color: #fcd34d; }
+
+    .modal-card.wide { max-width: 840px; }
+    .admin-tabs {
+      display: flex; gap: 6px; border-bottom: 1px solid var(--border);
+      margin: 12px 0 16px; padding-bottom: 8px; flex-wrap: wrap;
+    }
+    .admin-tab {
+      border: 1px solid transparent; background: transparent; color: var(--text-secondary);
+      padding: 7px 13px; border-radius: 9px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .admin-tab:hover { background: var(--bg-surface); color: var(--text-primary); }
+    .admin-tab.active {
+      background: var(--accent-soft); color: var(--accent-text); border-color: rgba(155, 28, 36, 0.22);
+    }
+    .prov-card {
+      border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+      margin-bottom: 10px; background: var(--bg-sidebar);
+    }
+    .prov-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .prov-name { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .prov-meta { font-size: 12px; color: var(--text-muted); margin-top: 5px; line-height: 1.45; }
+    .prov-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+    .btn-sm {
+      padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-primary); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-sm:hover { border-color: var(--accent); color: var(--accent-text); }
+    .btn-sm.danger:hover { border-color: #dc2626; color: #dc2626; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-sidebar); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px;
+    }
+    .kpi-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 700; }
+    .kpi-val { font-size: 19px; font-weight: 700; margin-top: 4px; color: var(--text-primary); }
+    .usage-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    .usage-table th, .usage-table td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; }
+    .usage-table th { background: var(--bg-surface); font-weight: 600; }
+    @media (max-width: 720px) {
+      .form-grid, .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 820px) {
+      .sidebar { position: fixed; z-index: 50; height: 100vh; box-shadow: var(--shadow-md); }
+      .sidebar.collapsed { box-shadow: none; }
+      .topbar-logo-mobile { display: inline-flex; }
+      .starter-grid { grid-template-columns: 1fr; }
+      .msg-user-wrap { max-width: 90%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ================= DEDICATED LOGIN PAGE ================= -->
+  <main class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo-wrap">
+        <div class="auth-logo-box">
+          <img src="/static/assets/logo-emblem.jpg" alt="Intermass Engineering & Contracting LLC" />
+        </div>
+      </div>
+      <h1 class="auth-title">Welcome to Intermass AI</h1>
+      <p class="auth-sub" id="authSubtitle">Sign in with your verified <strong>@intermass.ae</strong> account to access your private AI workspace.</p>
+
+      <div class="auth-tabs" id="authTabs">
+        <button type="button" class="auth-tab active" id="tabSignIn" onclick="switchAuthMode('login')">Sign In</button>
+        <button type="button" class="auth-tab" id="tabRegister" onclick="switchAuthMode('register')">Create Account</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <label class="field-label" for="loginEmail">Work Email</label>
+        <input id="loginEmail" type="email" class="field-input" placeholder="name@intermass.ae" required autocomplete="email" />
+
+        <label class="field-label" for="loginPassword">Password</label>
+        <div class="pw-wrap">
+          <input id="loginPassword" type="password" class="field-input" placeholder="Enter your password" required autocomplete="current-password" />
+          <button type="button" class="pw-toggle" onclick="togglePw('loginPassword', this)" aria-label="Show password">Show</button>
+        </div>
+
+        <div class="auth-row-between">
+          <span style="font-size:12px;color:var(--text-muted)">@intermass.ae only</span>
+          <button type="button" class="link-btn" onclick="switchAuthMode('forgot')">Forgot password?</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="loginSubmitBtn">Sign In</button>
+      </form>
+
+      <!-- REGISTER FORM -->
+      <form id="registerForm" style="display:none" onsubmit="handleRegister(event)">
+        <label class="field-label" for="regName">Full Name</label>
+        <input id="regName" type="text" class="field-input" placeholder="e.g. Mujahid Kadri" required />
+
+        <label class="field-label" for="regEmail">Intermass Email</label>
+        <input id="regEmail" type="email" class="field-input" placeholder="name@intermass.ae" required autocomplete="email" />
+
+        <label class="field-label" for="regPassword">Password (min 8 characters)</label>
+        <div class="pw-wrap">
+          <input id="regPassword" type="password" class="field-input" placeholder="Create a strong password" minlength="8" required autocomplete="new-password" />
+          <button type="button" class="pw-toggle" onclick="togglePw('regPassword', this)">Show</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="regSubmitBtn">Create Account &amp; Verify Email</button>
+      </form>
+
+      <!-- VERIFY EMAIL FORM -->
+      <form id="verifyForm" style="display:none" onsubmit="handleVerifyEmail(event)">
+        <label class="field-label" for="verifyEmailInput">Intermass Email</label>
+        <input id="verifyEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <label class="field-label" for="verifyCodeInput">6-Digit Verification Code</label>
+        <input id="verifyCodeInput" type="text" class="field-input" placeholder="Enter 6-digit code" required />
+
+        <button type="submit" class="primary-btn" id="verifySubmitBtn">Verify &amp; Enter Intermass AI</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- FORGOT PASSWORD FORM -->
+      <form id="forgotForm" style="display:none" onsubmit="handleForgotPassword(event)">
+        <label class="field-label" for="forgotEmailInput">Intermass Email</label>
+        <input id="forgotEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <button type="submit" class="primary-btn" id="forgotSubmitBtn">Send Reset Code</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- RESET PASSWORD FORM -->
+      <form id="resetForm" style="display:none" onsubmit="handleResetPassword(event)">
+        <label class="field-label" for="resetEmailInput">Intermass Email</label>
+        <input id="resetEmailInput" type="email" class="field-input" placeholder="name@intermass.ae" required />
+
+        <label class="field-label" for="resetCodeInput">Reset Code</label>
+        <input id="resetCodeInput" type="text" class="field-input" placeholder="Enter 6-digit reset code" required />
+
+        <label class="field-label" for="resetNewPassword">New Password (min 8 characters)</label>
+        <div class="pw-wrap">
+          <input id="resetNewPassword" type="password" class="field-input" placeholder="Enter new password" minlength="8" required />
+          <button type="button" class="pw-toggle" onclick="togglePw('resetNewPassword', this)">Show</button>
+        </div>
+
+        <button type="submit" class="primary-btn" id="resetSubmitBtn">Update Password</button>
+        <div style="text-align:center;margin-top:12px">
+          <button type="button" class="link-btn" onclick="switchAuthMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+
+      <div id="msSsoSection" style="display:none">
+        <div class="auth-divider">or continue with Microsoft 365</div>
+        <a href="/auth/microsoft/login" class="ms-btn">
+          <svg width="18" height="18" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+            <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+            <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+            <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+          </svg>
+          <span>Sign in with Microsoft 365</span>
+        </a>
+      </div>
+
+      <div id="authAlert" class="alert-box"></div>
+      <div class="domain-note">Protected corporate portal &bull; Intermass Engineering &amp; Contracting LLC</div>
+    </div>
+  </main>
+
+  <!-- ================= MAIN AI APPLICATION ================= -->
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-bar">
+        <img src="/static/assets/logo-wordmark.png" alt="Intermass" />
+      </div>
+
+      <button class="new-chat-btn" onclick="startNewChat()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New chat</span>
+      </button>
+
+      <div class="sidebar-section"><span>Department</span></div>
+      <select class="dept-select" id="department"></select>
+
+      <div class="sidebar-section">
+        <span>Conversations</span>
+        <button class="mini-icon-btn danger" onclick="clearAllChats()" title="Clear all chats">Clear</button>
+      </div>
+      <div class="history-list" id="historyList"></div>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-btn" onclick="openKbModal()"><span>Cloud Knowledge Sync</span><span>☁️</span></button>
+        <button class="sidebar-btn" id="adminSettingsBtn" style="display:none" onclick="openAdminModal()"><span>Admin Settings</span><span>🛡️</span></button>
+        <button class="sidebar-btn" onclick="toggleTheme()"><span>Appearance</span><span id="themeIcon">🌙</span></button>
+        <div class="user-card">
+          <div class="user-meta">
+            <div class="user-name" id="userNameLabel">Intermass User</div>
+            <div class="user-email" id="userEmailLabel">user@intermass.ae</div>
+          </div>
+          <button class="logout-btn" onclick="logoutUser()">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="main-area" id="mainDropZone">
+      <div class="drop-overlay" id="dropOverlay">
+        <div class="drop-overlay-card">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <h3>Drop files to attach</h3>
+          <p>PDF, Word, Excel, PowerPoint, Images (JPG, PNG, WEBP), CSV, TXT, JSON &amp; more</p>
+        </div>
+      </div>
+
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" onclick="toggleSidebar()" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="topbar-logo-mobile"><img src="/static/assets/logo-wordmark.png" alt="Intermass" /></div>
+          <div class="dept-title" id="activeDeptTitle">BIM &amp; Engineering</div>
+        </div>
+        <div class="topbar-right">
+          <div class="model-switcher" title="Select AI provider &amp; model for this chat (defaults to OpenRouter)">
+            <select id="chatProviderSelect" aria-label="AI Provider" onchange="onChatProviderChange()"></select>
+            <select id="chatModelSelect" aria-label="AI Model" onchange="updateModelBadges()"></select>
+          </div>
+          <span class="cap-badge" id="modelCapBadge">OpenRouter Default</span>
+        </div>
+      </header>
+
+      <div class="chat-scroll" id="chatScroll">
+        <div class="welcome-screen" id="welcomeScreen">
+          <div class="welcome-logo">
+            <img src="/static/assets/logo-emblem.jpg" alt="Intermass AI" />
+          </div>
+          <h1 class="welcome-title" id="welcomeGreeting">How can I help you today?</h1>
+          <p class="welcome-sub">Ask anything or drag &amp; drop PDFs, Word, Excel, PowerPoint, or images directly into the box below.</p>
+          <div class="starter-grid">
+            <button class="starter-card" onclick="useStarter('Summarize the key findings, risks, and action items from the documents I upload.')">
+              <small>Document Summary</small>Summarize lengthy PDFs, reports, specs, or contracts with page references.
+            </button>
+            <button class="starter-card" onclick="useStarter('Analyze the uploaded Excel sheet and highlight totals, anomalies, and key trends.')">
+              <small>Excel &amp; BOQ Analysis</small>Extract and analyze quantities, tables, and sheets from Excel or CSV files.
+            </button>
+            <button class="starter-card" onclick="useStarter('Compare the attached documents and list every key difference in a clear table.')">
+              <small>Compare Documents</small>Compare revisions, specs vs. BOQ, or multiple uploaded files side by side.
+            </button>
+            <button class="starter-card" onclick="useStarter('Draft a clear, professional technical RFI based on our project standards.')">
+              <small>Engineering Drafting</small>Draft RFIs, technical submittals, emails, and executive summaries.
+            </button>
+          </div>
+        </div>
+        <div class="chat-container" id="chatContainer" style="display:none"></div>
+      </div>
+
+      <div class="composer-wrap">
+        <div class="composer-box" id="composerBox">
+          <div class="att-preview-strip" id="attPreviewStrip"></div>
+          <div class="composer-row">
+            <input type="file" id="chatFileInput" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.json,.xml,.md,.html,.htm,.rtf,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tiff,.tif" onchange="handleSelectedFiles(this.files)" />
+            <button type="button" class="paperclip-btn" onclick="document.getElementById('chatFileInput').click()" title="Attach documents or images" aria-label="Attach files">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+              </svg>
+            </button>
+            <textarea id="queryInput" class="composer-textarea" rows="1" placeholder="Ask Intermass AI anything, or drag & drop files here..." onkeydown="handleComposerKey(event)" oninput="autoResize(this)"></textarea>
+            <button type="button" class="send-btn" id="sendBtn" onclick="sendChat()" title="Send message" aria-label="Send message">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="composer-hint">Drag &amp; drop PDF, Word, Excel, PowerPoint, Images, CSV, or TXT directly into the chat &bull; Private @intermass.ae workspace</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= CLOUD KNOWLEDGE SYNC MODAL ================= -->
+  <div class="modal-backdrop" id="kbModal">
+    <div class="modal-card">
+      <h3 style="margin:0 0 6px;font-size:17px">Department Knowledge &amp; Cloud Auto-Sync</h3>
+      <p style="margin:0 0 12px;font-size:13px;color:var(--text-muted)">Link a shared Google Drive folder or OneDrive/SharePoint file to keep your department knowledge base updated.</p>
+      <label class="field-label">Google Drive Folder / OneDrive File Link</label>
+      <input id="kbUrlInput" class="field-input" placeholder="https://drive.google.com/drive/folders/..." />
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-secondary);margin-top:8px;cursor:pointer">
+        <input type="checkbox" id="kbAutoSyncCheck" checked />
+        <span>Auto-sync updates every 15 minutes</span>
+      </label>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <span style="font-size:12.5px;font-weight:600">Active Sync Sources</span>
+          <button type="button" class="btn-secondary" style="padding:5px 10px;font-size:12px" onclick="syncAllNow()" id="syncNowBtn">Sync Now</button>
+        </div>
+        <div id="syncSourcesList" style="margin-top:8px;max-height:120px;overflow-y:auto;font-size:12px;color:var(--text-muted)">Loading...</div>
+      </div>
+      <div id="ingestStatus" style="font-size:12.5px;margin-top:10px;color:var(--accent-text)"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeKbModal()">Close</button>
+        <button class="btn-primary" id="kbSubmitBtn" onclick="submitKb()">Add &amp; Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= ADMIN SETTINGS MODAL (AI API MANAGEMENT) ================= -->
+  <div class="modal-backdrop" id="adminModal">
+    <div class="modal-card wide">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div>
+          <h3 style="margin:0 0 3px;font-size:18px">Admin Settings &rarr; AI API Management</h3>
+          <p style="margin:0;font-size:12.5px;color:var(--text-muted)">Encrypted backend key storage &bull; OpenRouter permanent global default &bull; Admin-only access</p>
+        </div>
+        <button class="btn-secondary" onclick="closeAdminModal()">Close</button>
+      </div>
+
+      <div class="admin-tabs">
+        <button class="admin-tab active" id="tabBtnProviders" onclick="switchAdminTab('providers')">AI API Management</button>
+        <button class="admin-tab" id="tabBtnFallback" onclick="switchAdminTab('fallback')">Fallback &amp; Privacy</button>
+        <button class="admin-tab" id="tabBtnUsage" onclick="switchAdminTab('usage')">Usage &amp; Monitoring</button>
+      </div>
+
+      <div id="adminBanner" class="alert-box" style="margin:0 0 12px"></div>
+
+      <!-- TAB 1: PROVIDERS -->
+      <div id="adminTabProviders">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+          <span style="font-size:13px;font-weight:700">Configured AI Providers</span>
+          <button class="btn-primary" style="padding:7px 12px;font-size:12.5px" onclick="openProviderForm(null)">+ Add Custom / New API</button>
+        </div>
+        <div id="adminProvidersList">Loading providers...</div>
+
+        <!-- ADD / EDIT PROVIDER FORM -->
+        <div id="providerFormWrap" style="display:none;margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--bg-main)">
+          <h4 id="provFormTitle" style="margin:0 0 10px;font-size:14.5px">Add AI Provider</h4>
+          <div class="form-grid">
+            <div>
+              <label class="field-label">Provider ID (slug)</label>
+              <input id="pfId" class="field-input" placeholder="e.g. openrouter, groq, custom-vllm" />
+            </div>
+            <div>
+              <label class="field-label">Display Name</label>
+              <input id="pfName" class="field-input" placeholder="e.g. OpenRouter or Local vLLM" />
+            </div>
+            <div>
+              <label class="field-label">API Protocol</label>
+              <select id="pfProtocol" class="field-input">
+                <option value="openrouter">OpenRouter (OpenAI-compat + ZDR)</option>
+                <option value="gemini">Google Gemini API</option>
+                <option value="openai_compat">OpenAI-Compatible (Groq, NVIDIA, Cerebras, vLLM)</option>
+                <option value="cloudflare">Cloudflare Workers AI</option>
+                <option value="claude">Anthropic Claude</option>
+                <option value="ollama">Self-Hosted Ollama</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label">Tier / Billing Type</label>
+              <select id="pfTier" class="field-input">
+                <option value="free_tier_and_paid">Free Tier + Paid</option>
+                <option value="promotional_credits">Promotional Credits</option>
+                <option value="paid">Paid Service</option>
+                <option value="self_hosted">Self-Hosted / On-Premise</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+          </div>
+          <label class="field-label">API Endpoint URL</label>
+          <input id="pfEndpoint" class="field-input" placeholder="https://openrouter.ai/api/v1" />
+
+          <div class="form-grid">
+            <div>
+              <label class="field-label">API Key (stored encrypted; leave blank to keep existing)</label>
+              <input id="pfKey" type="password" class="field-input" placeholder="Paste API key or leave blank to keep" />
+            </div>
+            <div>
+              <label class="field-label">Default Model ID</label>
+              <input id="pfDefaultModel" class="field-input" placeholder="e.g. openrouter/free" />
+            </div>
+          </div>
+
+          <label class="field-label">Available Models (comma-separated IDs)</label>
+          <input id="pfModels" class="field-input" placeholder="openrouter/free, google/gemini-2.5-flash" />
+
+          <label class="field-label">Privacy &amp; Retention Note</label>
+          <input id="pfPrivacyNote" class="field-input" placeholder="Data retention / training policy summary" />
+
+          <div style="display:flex;gap:18px;margin-top:12px;flex-wrap:wrap;font-size:13px">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="pfEnabled" checked /> Enabled for employees
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" id="pfConfidential" /> Approved for confidential Intermass documents
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeProviderForm()">Cancel</button>
+            <button class="btn-primary" onclick="saveProviderForm()">Save Provider</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: FALLBACK & PRIVACY -->
+      <div id="adminTabFallback" style="display:none">
+        <label class="field-label">Global Default AI Provider (Always loaded on refresh, new chat &amp; new sessions)</label>
+        <select id="admDefaultProvider" class="field-input"></select>
+
+        <div style="margin-top:14px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-sidebar)">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer">
+            <input type="checkbox" id="admFallbackEnabled" /> Enable Automatic Provider Fallback on Rate Limits / Outages
+          </label>
+          <label class="field-label">Fallback Priority Order (comma-separated provider IDs)</label>
+          <input id="admFallbackOrder" class="field-input" placeholder="openrouter, gemini, groq" />
+        </div>
+
+        <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-sidebar)">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer">
+            <input type="checkbox" id="admStrictConfidential" /> Strict Confidential Document Guard
+          </label>
+          <p style="margin:6px 0 0;font-size:12px;color:var(--text-muted)">When enabled, messages with attached company documents are blocked from unapproved free-tier providers and only routed to providers marked "Approved for confidential documents".</p>
+        </div>
+
+        <div class="form-grid" style="margin-top:10px">
+          <div>
+            <label class="field-label">Monthly Spending Alert Budget (USD, 0 = disabled)</label>
+            <input id="admBudgetUsd" type="number" step="0.5" min="0" class="field-input" value="0" />
+          </div>
+          <div>
+            <label class="field-label">Alert Warning Threshold (%)</label>
+            <input id="admAlertPct" type="number" min="1" max="100" class="field-input" value="80" />
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn-primary" onclick="saveAdminGlobalSettings()">Save Global Policies</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: USAGE & MONITORING -->
+      <div id="adminTabUsage" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+          <div style="display:flex;gap:6px">
+            <button class="btn-sm" onclick="loadAdminUsage('daily')">Daily (24h)</button>
+            <button class="btn-sm" onclick="loadAdminUsage('weekly')">Weekly (7d)</button>
+            <button class="btn-sm" onclick="loadAdminUsage('monthly')">Monthly (30d)</button>
+          </div>
+          <span id="usagePeriodLabel" style="font-size:12px;color:var(--text-muted)">Period: Monthly</span>
+        </div>
+
+        <div id="budgetAlertBox" class="alert-box" style="margin:0 0 12px"></div>
+        <div class="kpi-grid" id="usageKpis"></div>
+        <div id="openrouterQuotaBox" style="font-size:12.5px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-sidebar);margin-bottom:12px"></div>
+
+        <h4 style="margin:10px 0 6px;font-size:13.5px">Usage by Provider &amp; Model</h4>
+        <div style="overflow-x:auto">
+          <table class="usage-table">
+            <thead>
+              <tr><th>Provider</th><th>Model</th><th>Total</th><th>OK</th><th>Failed</th><th>429</th><th>Tokens</th><th>Est. Cost</th><th>Latency</th></tr>
+            </thead>
+            <tbody id="usageTableBody"></tbody>
+          </table>
+        </div>
+
+        <h4 style="margin:14px 0 6px;font-size:13.5px">Recent Errors &amp; Rate Limits</h4>
+        <div id="usageErrorsBox" style="font-size:12px;color:var(--text-muted)">No errors recorded.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let departmentsData = [];
+    let conversations = [];
+    let activeConversationId = null;
+    let pendingAttachments = []; // { localId, id, filename, ext, file_kind, summary_meta, previewUrl, status, progress, error }
+    let availableProviders = [];
+    let globalDefaultProviderId = 'openrouter';
+    let adminProvidersCache = [];
+    let editingProviderId = null;
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const next = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      document.getElementById('themeIcon').textContent = next === 'dark' ? '☀️' : '🌙';
+      localStorage.setItem('intermass_theme', next);
+    }
+
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('collapsed'); }
+    function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 180) + 'px'; }
+    function handleComposerKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } }
+
+    function togglePw(inputId, btn) {
+      const el = document.getElementById(inputId);
+      const show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Hide' : 'Show';
+    }
+
+    function showAuthAlert(msg, type = 'error') {
+      const el = document.getElementById('authAlert');
+      el.textContent = msg;
+      el.className = `alert-box ${type}`;
+    }
+
+    function clearAuthAlert() {
+      const el = document.getElementById('authAlert');
+      el.textContent = '';
+      el.className = 'alert-box';
+    }
+
+    function switchAuthMode(mode) {
+      clearAuthAlert();
+      const forms = ['loginForm', 'registerForm', 'verifyForm', 'forgotForm', 'resetForm'];
+      forms.forEach(id => document.getElementById(id).style.display = 'none');
+      document.getElementById('authTabs').style.display = (mode === 'login' || mode === 'register') ? 'grid' : 'none';
+      document.getElementById('tabSignIn').classList.toggle('active', mode === 'login');
+      document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+
+      const map = { login: 'loginForm', register: 'registerForm', verify: 'verifyForm', forgot: 'forgotForm', reset: 'resetForm' };
+      document.getElementById(map[mode]).style.display = 'block';
+    }
+
+    function validateClientDomain(email) {
+      const clean = (email || '').trim().toLowerCase();
+      if (!clean.endsWith('@intermass.ae')) {
+        showAuthAlert('Access is restricted exclusively to official @intermass.ae email accounts.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('loginEmail').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      if (!validateClientDomain(email)) return;
+
+      const btn = document.getElementById('loginSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 403 && /verify/i.test(data.detail || '')) {
+            document.getElementById('verifyEmailInput').value = email;
+            switchAuthMode('verify');
+            showAuthAlert(data.detail, 'success');
+            return;
+          }
+          throw new Error(data.detail || 'Sign in failed.');
+        }
+        await enterApp(data.user);
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const full_name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim();
+      const password = document.getElementById('regPassword').value;
+      if (!validateClientDomain(email)) return;
+
+      const btn = document.getElementById('regSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_name, email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Registration failed.');
+        document.getElementById('verifyEmailInput').value = email;
+        if (data.verification_code_preview) {
+          document.getElementById('verifyCodeInput').value = data.verification_code_preview;
+        }
+        switchAuthMode('verify');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleVerifyEmail(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('verifyEmailInput').value.trim();
+      const code = document.getElementById('verifyCodeInput').value.trim();
+      const btn = document.getElementById('verifySubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Verification failed.');
+        await enterApp(data.user);
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleForgotPassword(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('forgotEmailInput').value.trim();
+      if (!validateClientDomain(email)) return;
+      const btn = document.getElementById('forgotSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not send reset code.');
+        document.getElementById('resetEmailInput').value = email;
+        if (data.reset_code_preview) {
+          document.getElementById('resetCodeInput').value = data.reset_code_preview;
+        }
+        switchAuthMode('reset');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleResetPassword(e) {
+      e.preventDefault();
+      clearAuthAlert();
+      const email = document.getElementById('resetEmailInput').value.trim();
+      const code = document.getElementById('resetCodeInput').value.trim();
+      const new_password = document.getElementById('resetNewPassword').value;
+      const btn = document.getElementById('resetSubmitBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/auth/reset-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, code, new_password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Reset failed.');
+        document.getElementById('loginEmail').value = email;
+        switchAuthMode('login');
+        showAuthAlert(data.message, 'success');
+      } catch (err) {
+        showAuthAlert(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function logoutUser() {
+      await fetch('/auth/logout', { method: 'POST' });
+      currentUser = null;
+      activeConversationId = null;
+      pendingAttachments = [];
+      document.getElementById('appShell').classList.remove('visible');
+      document.getElementById('authScreen').style.display = 'flex';
+      switchAuthMode('login');
+    }
+
+    /* ================= APP INITIALIZATION ================= */
+    async function enterApp(user) {
+      currentUser = user;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appShell').classList.add('visible');
+      document.getElementById('userNameLabel').textContent = user.name || user.email.split('@')[0];
+      document.getElementById('userEmailLabel').textContent = user.email;
+      const firstName = (user.name || user.email.split('@')[0]).split(' ')[0];
+      document.getElementById('welcomeGreeting').textContent = `Hello, ${firstName}`;
+
+      document.getElementById('adminSettingsBtn').style.display = user.is_admin ? 'flex' : 'none';
+      const [depts] = await Promise.all([
+        fetch('/api/departments').then(r => r.json()),
+        loadAvailableProviders(true)
+      ]);
+
+      departmentsData = depts;
+      const deptSel = document.getElementById('department');
+      deptSel.innerHTML = '';
+      depts.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.name;
+        deptSel.appendChild(opt);
+      });
+      deptSel.onchange = () => {
+        const d = departmentsData.find(x => x.id === deptSel.value);
+        document.getElementById('activeDeptTitle').textContent = d ? d.name : 'Intermass AI';
+      };
+      deptSel.onchange();
+
+      await refreshConversations();
+      setupDragAndDrop();
+    }
+
+    async function refreshConversations() {
+      const res = await fetch('/api/conversations');
+      if (!res.ok) return;
+      conversations = await res.json();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      list.innerHTML = '';
+      if (!conversations.length) {
+        list.innerHTML = '<div style="padding:10px 8px;font-size:12.5px;color:var(--text-muted)">No saved chats yet</div>';
+        return;
+      }
+      conversations.forEach(c => {
+        const row = document.createElement('div');
+        row.className = 'history-item' + (c.id === activeConversationId ? ' active' : '');
+        row.onclick = () => loadConversation(c.id);
+
+        const title = document.createElement('span');
+        title.className = 'history-title';
+        title.textContent = c.title;
+
+        const actions = document.createElement('div');
+        actions.className = 'history-actions';
+
+        const ren = document.createElement('button');
+        ren.className = 'mini-icon-btn';
+        ren.textContent = '✎';
+        ren.title = 'Rename';
+        ren.onclick = async (e) => {
+          e.stopPropagation();
+          const next = prompt('Rename conversation:', c.title);
+          if (!next || !next.trim()) return;
+          await fetch(`/api/conversations/${c.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: next.trim() })
+          });
+          await refreshConversations();
+        };
+
+        const del = document.createElement('button');
+        del.className = 'mini-icon-btn danger';
+        del.textContent = '✕';
+        del.title = 'Delete';
+        del.onclick = async (e) => {
+          e.stopPropagation();
+          await fetch(`/api/conversations/${c.id}`, { method: 'DELETE' });
+          if (activeConversationId === c.id) startNewChat();
+          await refreshConversations();
+        };
+
+        actions.appendChild(ren);
+        actions.appendChild(del);
+        row.appendChild(title);
+        row.appendChild(actions);
+        list.appendChild(row);
+      });
+    }
+
+    function startNewChat() {
+      activeConversationId = null;
+      document.getElementById('chatContainer').innerHTML = '';
+      document.getElementById('chatContainer').style.display = 'none';
+      document.getElementById('welcomeScreen').style.display = 'block';
+      resetChatSelectorToDefault();
+      renderHistory();
+    }
+
+    async function clearAllChats() {
+      if (!confirm('Delete all your saved conversations?')) return;
+      await fetch('/api/conversations', { method: 'DELETE' });
+      startNewChat();
+      await refreshConversations();
+    }
+
+    async function loadConversation(convId) {
+      const res = await fetch(`/api/conversations/${convId}`);
+      if (!res.ok) return;
+      const conv = await res.json();
+      activeConversationId = conv.id;
+      if (conv.department) {
+        document.getElementById('department').value = conv.department;
+        document.getElementById('department').onchange();
+      }
+      document.getElementById('welcomeScreen').style.display = 'none';
+      const container = document.getElementById('chatContainer');
+      container.style.display = 'flex';
+      container.innerHTML = '';
+      (conv.messages || []).forEach(m => appendMessageDOM(m));
+      renderHistory();
+    }
+
+    /* ================= DRAG-AND-DROP & MULTI-FILE UPLOAD ================= */
+    let dragCounter = 0;
+    let dndBound = false;
+
+    function setupDragAndDrop() {
+      if (dndBound) return;
+      dndBound = true;
+      const zone = document.getElementById('mainDropZone');
+      const overlay = document.getElementById('dropOverlay');
+      const composer = document.getElementById('composerBox');
+
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(evt => {
+        zone.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); });
+      });
+
+      zone.addEventListener('dragenter', () => {
+        dragCounter++;
+        overlay.classList.add('visible');
+        composer.classList.add('drag-over');
+      });
+
+      zone.addEventListener('dragleave', () => {
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0) {
+          overlay.classList.remove('visible');
+          composer.classList.remove('drag-over');
+        }
+      });
+
+      zone.addEventListener('drop', (e) => {
+        dragCounter = 0;
+        overlay.classList.remove('visible');
+        composer.classList.remove('drag-over');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          handleSelectedFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve((reader.result || '').split(',')[1] || '');
+        reader.onerror = () => reject(new Error('Could not read file.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    async function handleSelectedFiles(fileList) {
+      const files = Array.from(fileList || []).slice(0, 10);
+      document.getElementById('chatFileInput').value = '';
+      for (const file of files) {
+        const localId = 'att_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        const isImg = file.type.startsWith('image/');
+        const entry = {
+          localId,
+          id: null,
+          filename: file.name,
+          ext: (file.name.includes('.') ? '.' + file.name.split('.').pop().toLowerCase() : ''),
+          file_kind: isImg ? 'image' : 'doc',
+          summary_meta: `Uploading • ${formatBytes(file.size)}`,
+          previewUrl: isImg ? URL.createObjectURL(file) : null,
+          status: 'uploading',
+          progress: 25,
+          error: null
+        };
+        pendingAttachments.push(entry);
+        renderAttachmentStrip();
+        uploadSingleAttachment(file, entry);
+      }
+    }
+
+    async function uploadSingleAttachment(file, entry) {
+      try {
+        if (file.size > 20 * 1024 * 1024) {
+          throw new Error('Exceeds 20 MB limit');
+        }
+        entry.progress = 55;
+        renderAttachmentStrip();
+        const b64 = await fileToBase64(file);
+        entry.progress = 80;
+        renderAttachmentStrip();
+
+        const res = await fetch('/api/attachments/upload_json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            content_base64: b64,
+            mime_type: file.type || null,
+            conversation_id: activeConversationId
+          })
+        });
+        const rawText = await res.text();
+        let data;
+        try { data = JSON.parse(rawText); } catch { throw new Error('Upload failed'); }
+        if (!res.ok) throw new Error(data.detail || 'Upload rejected');
+
+        entry.id = data.id;
+        entry.file_kind = data.file_kind;
+        entry.summary_meta = data.summary_meta || formatBytes(file.size);
+        entry.status = 'ready';
+        entry.progress = 100;
+      } catch (err) {
+        entry.status = 'error';
+        entry.error = err.message;
+        entry.summary_meta = err.message;
+      }
+      renderAttachmentStrip();
+    }
+
+    async function removePendingAttachment(localId) {
+      const idx = pendingAttachments.findIndex(a => a.localId === localId);
+      if (idx === -1) return;
+      const [removed] = pendingAttachments.splice(idx, 1);
+      if (removed.id) {
+        fetch(`/api/attachments/${removed.id}`, { method: 'DELETE' }).catch(() => {});
+      }
+      renderAttachmentStrip();
+    }
+
+    function renderAttachmentStrip() {
+      const strip = document.getElementById('attPreviewStrip');
+      strip.innerHTML = '';
+      strip.classList.toggle('has-items', pendingAttachments.length > 0);
+      pendingAttachments.forEach(att => {
+        const card = document.createElement('div');
+        card.className = 'att-card' + (att.status === 'error' ? ' error' : '');
+
+        if (att.previewUrl) {
+          const img = document.createElement('img');
+          img.className = 'att-thumb';
+          img.src = att.previewUrl;
+          img.alt = att.filename;
+          card.appendChild(img);
+        } else {
+          const badge = document.createElement('div');
+          badge.className = 'att-thumb';
+          badge.textContent = (att.ext || 'DOC').replace('.', '').toUpperCase().slice(0, 4);
+          card.appendChild(badge);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'att-info';
+        info.innerHTML = `<div class="att-name" title="${escapeHtml(att.filename)}">${escapeHtml(att.filename)}</div><div class="att-meta">${escapeHtml(att.summary_meta)}</div>`;
+        if (att.status === 'uploading') {
+          const bar = document.createElement('div');
+          bar.className = 'att-progress';
+          bar.innerHTML = `<div class="att-progress-fill" style="width:${att.progress}%"></div>`;
+          info.appendChild(bar);
+        }
+        card.appendChild(info);
+
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'att-remove';
+        rm.textContent = '×';
+        rm.title = 'Remove file';
+        rm.onclick = () => removePendingAttachment(att.localId);
+        card.appendChild(rm);
+
+        strip.appendChild(card);
+      });
+    }
+
+    /* ================= MARKDOWN & CHAT RENDERING ================= */
+    function renderMarkdown(text) {
+      const svgs = [];
+      let cleaned = String(text || '').replace(/```svg\s*([\s\S]*?)```/gi, (_, s) => {
+        svgs.push(s.trim());
+        return '';
+      });
+      let html = escapeHtml(cleaned.trim());
+      html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, '<pre><code>$2</code></pre>');
+      // Markdown tables
+      html = html.replace(/(^\|.+\|\r?\n\|[\s:\-|]+\|\r?\n(?:\|.+\|(?:\r?\n|$))+)/gm, (tbl) => {
+        const rows = tbl.trim().split(/\r?\n/).filter(Boolean);
+        if (rows.length < 2) return tbl;
+        const parseRow = r => r.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const headers = parseRow(rows[0]).map(h => `<th>${h}</th>`).join('');
+        const body = rows.slice(2).map(r => `<tr>${parseRow(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+        return `<table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>`;
+      });
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+      html = html.replace(/^### (.*)$/gm, '<h4>$1</h4>');
+      html = html.replace(/^## (.*)$/gm, '<h3>$1</h3>');
+      html = html.replace(/^\d+\. (.*)$/gm, '<oli>$1</oli>');
+      html = html.replace(/(<oli>.*<\/oli>\n?)+/g, m => `<ol>${m.replace(/<\/?oli>/g, t => t.replace('oli', 'li'))}</ol>`);
+      html = html.replace(/^- (.*)$/gm, '<li>$1</li>');
+      html = html.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+      html = html.replace(/\n\n/g, '</p><p>');
+      return { html: html ? `<p>${html}</p>` : '', svgs };
+    }
+
+    function downloadRasterFromSrc(srcUrl, format) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width || 1024;
+        c.height = img.height || 640;
+        const ctx = c.getContext('2d');
+        if (format === 'jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height); }
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const a = document.createElement('a');
+        a.href = c.toDataURL(format === 'jpeg' ? 'image/jpeg' : 'image/png', 0.95);
+        a.download = `intermass_${Date.now()}.${format === 'jpeg' ? 'jpg' : 'png'}`;
+        a.click();
+      };
+      img.src = srcUrl;
+    }
+
+    function createMediaCard(toolResult) {
+      const card = document.createElement('div');
+      card.className = 'graphic-card';
+      const canvas = document.createElement('div');
+      canvas.className = 'graphic-canvas';
+      const actions = document.createElement('div');
+      actions.className = 'graphic-actions';
+
+      if (toolResult.image_data_url) {
+        const img = document.createElement('img');
+        img.src = toolResult.image_data_url;
+        canvas.appendChild(img);
+        ['jpeg', 'png'].forEach(fmt => {
+          const b = document.createElement('button');
+          b.className = 'dl-btn';
+          b.textContent = `Download ${fmt.toUpperCase()}`;
+          b.onclick = () => downloadRasterFromSrc(toolResult.image_data_url, fmt);
+          actions.appendChild(b);
+        });
+      } else if (toolResult.svg) {
+        canvas.innerHTML = toolResult.svg;
+        const blobUrl = () => URL.createObjectURL(new Blob([toolResult.svg], { type: 'image/svg+xml;charset=utf-8' }));
+        const bPng = document.createElement('button');
+        bPng.className = 'dl-btn'; bPng.textContent = 'Download PNG';
+        bPng.onclick = () => downloadRasterFromSrc(blobUrl(), 'png');
+        const bSvg = document.createElement('button');
+        bSvg.className = 'dl-btn'; bSvg.textContent = 'Download SVG';
+        bSvg.onclick = () => { const a = document.createElement('a'); a.href = blobUrl(); a.download = `intermass_${Date.now()}.svg`; a.click(); };
+        actions.appendChild(bPng);
+        actions.appendChild(bSvg);
+      }
+      card.appendChild(canvas);
+      card.appendChild(actions);
+      return card;
+    }
+
+    function appendMessageDOM(msg) {
+      const container = document.getElementById('chatContainer');
+      const row = document.createElement('div');
+      row.className = `msg-row ${msg.role}`;
+
+      if (msg.role === 'user') {
+        const wrap = document.createElement('div');
+        wrap.className = 'msg-user-wrap';
+        if (msg.attachments && msg.attachments.length) {
+          const attRow = document.createElement('div');
+          attRow.className = 'msg-att-list';
+          msg.attachments.forEach(a => {
+            const p = document.createElement('span');
+            p.className = 'msg-att-pill';
+            p.textContent = `📎 ${a.filename}`;
+            attRow.appendChild(p);
+          });
+          wrap.appendChild(attRow);
+        }
+        if (msg.text) {
+          const bubble = document.createElement('div');
+          bubble.className = 'msg-bubble-user';
+          bubble.textContent = msg.text;
+          wrap.appendChild(bubble);
+        }
+        row.appendChild(wrap);
+      } else {
+        const avatar = document.createElement('div');
+        avatar.className = 'assistant-avatar';
+        avatar.innerHTML = '<img src="/static/assets/logo-emblem.jpg" alt="AI" />';
+
+        const body = document.createElement('div');
+        body.className = 'msg-assistant-body';
+        if (msg.fallback_notice) {
+          const fb = document.createElement('div');
+          fb.className = 'fallback-banner';
+          fb.textContent = '⚠️ ' + msg.fallback_notice;
+          body.appendChild(fb);
+        }
+        const rendered = renderMarkdown(msg.text);
+        if (rendered.html) {
+          const wrapHtml = document.createElement('div');
+          wrapHtml.innerHTML = rendered.html;
+          body.appendChild(wrapHtml);
+        }
+        rendered.svgs.forEach(s => body.appendChild(createMediaCard({ svg: s })));
+        if (msg.tool_result && (msg.tool_result.image_data_url || msg.tool_result.svg)) {
+          body.appendChild(createMediaCard(msg.tool_result));
+        }
+        if (msg.sources && msg.sources.length) {
+          const sr = document.createElement('div');
+          sr.className = 'sources-row';
+          msg.sources.forEach(s => {
+            const chip = document.createElement('span');
+            chip.className = 'source-chip';
+            chip.textContent = `📄 ${s.doc_id}`;
+            chip.title = s.excerpt || '';
+            sr.appendChild(chip);
+          });
+          body.appendChild(sr);
+        }
+        row.appendChild(avatar);
+        row.appendChild(body);
+      }
+
+      container.appendChild(row);
+      const scroll = document.getElementById('chatScroll');
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+
+    function showThinking(label) {
+      const container = document.getElementById('chatContainer');
+      const row = document.createElement('div');
+      row.id = 'thinkingIndicator';
+      row.className = 'msg-row';
+      row.innerHTML = `<div class="assistant-avatar"><img src="/static/assets/logo-emblem.jpg" alt="AI" /></div><div class="thinking-pill"><div class="dots"><span></span><span></span><span></span></div><span>${escapeHtml(label)}</span></div>`;
+      container.appendChild(row);
+      const scroll = document.getElementById('chatScroll');
+      scroll.scrollTop = scroll.scrollHeight;
+    }
+
+    function hideThinking() {
+      const el = document.getElementById('thinkingIndicator');
+      if (el) el.remove();
+    }
+
+    function useStarter(text) {
+      const inp = document.getElementById('queryInput');
+      inp.value = text;
+      autoResize(inp);
+      inp.focus();
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('queryInput');
+      const query = input.value.trim();
+      const uploading = pendingAttachments.some(a => a.status === 'uploading');
+      if (uploading) return;
+
+      const readyAtts = pendingAttachments.filter(a => a.status === 'ready' && a.id);
+      if (!query && !readyAtts.length) return;
+
+      const dept = document.getElementById('department').value;
+      document.getElementById('welcomeScreen').style.display = 'none';
+      document.getElementById('chatContainer').style.display = 'flex';
+
+      const attachedCopy = readyAtts.map(a => ({ id: a.id, filename: a.filename, summary_meta: a.summary_meta }));
+      appendMessageDOM({ role: 'user', text: query || `Analyze ${attachedCopy.length} attached file(s)`, attachments: attachedCopy });
+
+      input.value = '';
+      autoResize(input);
+      pendingAttachments = [];
+      renderAttachmentStrip();
+      document.getElementById('sendBtn').disabled = true;
+
+      showThinking(attachedCopy.length ? 'Analyzing attached document(s)...' : 'Intermass AI is thinking...');
+
+      try {
+        const res = await fetch('/api/chat/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query,
+            department: dept,
+            conversation_id: activeConversationId,
+            attachment_ids: attachedCopy.map(a => a.id),
+            provider_id: document.getElementById('chatProviderSelect').value || null,
+            model: document.getElementById('chatModelSelect').value || null
+          })
+        });
+        if (!res.ok || !res.body) {
+          const rawText = await res.text();
+          let errJson = {};
+          try { errJson = JSON.parse(rawText); } catch {}
+          throw new Error(errJson.detail || rawText || `Server error (${res.status})`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamedText = '';
+        let streamBubble = null;
+        let finalPayload = null;
+        let streamError = null;
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            let evtName = 'message';
+            let dataStr = '';
+            for (const line of frame.split('\n')) {
+              if (line.startsWith('event:')) evtName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+            }
+            if (!dataStr) continue;
+            let payload;
+            try { payload = JSON.parse(dataStr); } catch { continue; }
+            if (evtName === 'meta' && payload.conversation_id) {
+              activeConversationId = payload.conversation_id;
+            } else if (evtName === 'delta' && payload.text) {
+              if (!streamBubble) {
+                hideThinking();
+                appendMessageDOM({ role: 'assistant', text: '' });
+                const allBodies = document.querySelectorAll('#chatContainer .msg-row.assistant .msg-assistant-body');
+                streamBubble = allBodies[allBodies.length - 1] || null;
+              }
+              streamedText += payload.text;
+              if (streamBubble) {
+                const rendered = renderMarkdown(streamedText);
+                streamBubble.innerHTML = rendered.html || '';
+                const chatBox = document.getElementById('chatContainer');
+                chatBox.scrollTop = chatBox.scrollHeight;
+              }
+            } else if (evtName === 'done') {
+              finalPayload = payload;
+            } else if (evtName === 'error') {
+              streamError = payload.detail || 'Streaming error';
+            }
+          }
+        }
+
+        if (streamError) { if (streamBubble) streamBubble.closest('.msg-row')?.remove(); throw new Error(streamError); }
+        if (finalPayload) {
+          activeConversationId = finalPayload.conversation_id || activeConversationId;
+          hideThinking();
+          if (streamBubble) {
+            streamBubble.closest('.msg-row')?.remove();
+          }
+          appendMessageDOM({
+            role: 'assistant',
+            text: finalPayload.answer || streamedText,
+            sources: finalPayload.sources,
+            tool_result: finalPayload.tool_result,
+            fallback_notice: finalPayload.fallback_notice || null
+          });
+        }
+        await refreshConversations();
+      } catch (err) {
+        hideThinking();
+        appendMessageDOM({ role: 'assistant', text: `**Error:** ${err.message}` });
+      } finally {
+        document.getElementById('sendBtn').disabled = false;
+      }
+    }
+
+    /* ================= MODALS (KB SYNC & SETTINGS) ================= */
+    function openKbModal() {
+      document.getElementById('ingestStatus').textContent = '';
+      document.getElementById('kbModal').classList.add('open');
+      loadSyncSources();
+    }
+    function closeKbModal() { document.getElementById('kbModal').classList.remove('open'); }
+
+    async function loadSyncSources() {
+      const box = document.getElementById('syncSourcesList');
+      try {
+        const data = await fetch('/api/sync/sources').then(r => r.json());
+        if (!data.sources || !data.sources.length) {
+          box.textContent = 'No permanent folders/links connected yet.';
+          return;
+        }
+        box.innerHTML = '';
+        data.sources.forEach(s => {
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--border)';
+          row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">[${escapeHtml(s.department)}] ${escapeHtml(s.label)}</span>`;
+          if (s.source === 'saved') {
+            const del = document.createElement('button');
+            del.className = 'mini-icon-btn danger'; del.textContent = '✕';
+            del.onclick = async () => {
+              await fetch(`/api/sync/sources?department=${encodeURIComponent(s.department)}&url=${encodeURIComponent(s.url)}`, { method: 'DELETE' });
+              loadSyncSources();
+            };
+            row.appendChild(del);
+          }
+          box.appendChild(row);
+        });
+      } catch {
+        box.textContent = 'Could not load sync sources.';
+      }
+    }
+
+    async function submitKb() {
+      const urlVal = document.getElementById('kbUrlInput').value.trim();
+      const dept = document.getElementById('department').value;
+      const statusEl = document.getElementById('ingestStatus');
+      if (!urlVal) { statusEl.textContent = 'Please paste a Google Drive or OneDrive link.'; return; }
+      const autoSync = document.getElementById('kbAutoSyncCheck').checked;
+      statusEl.textContent = 'Syncing documents...';
+      try {
+        const res = await fetch(autoSync ? '/api/sync/sources' : '/api/ingest_url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(autoSync ? { department: dept, url: urlVal, label: urlVal.slice(0, 48) } : { department: dept, url: urlVal })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Sync failed');
+        document.getElementById('kbUrlInput').value = '';
+        statusEl.textContent = `Synced successfully (${data.total_chunks} total knowledge chunks).`;
+        loadSyncSources();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function syncAllNow() {
+      const statusEl = document.getElementById('ingestStatus');
+      statusEl.textContent = 'Refreshing all linked folders...';
+      try {
+        const res = await fetch('/api/sync/now', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Sync failed');
+        statusEl.textContent = `Synced ${data.summary.length} source(s) • ${data.total_chunks} knowledge chunks.`;
+        loadSyncSources();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    /* ================= CHAT PROVIDER & MODEL SELECTOR ================= */
+    async function loadAvailableProviders(resetToDefault = false) {
+      try {
+        const res = await fetch('/api/providers/available');
+        if (!res.ok) return;
+        const data = await res.json();
+        availableProviders = data.providers || [];
+        globalDefaultProviderId = data.default_provider_id || 'openrouter';
+        const provSel = document.getElementById('chatProviderSelect');
+        const prevVal = resetToDefault ? globalDefaultProviderId : (provSel.value || globalDefaultProviderId);
+        provSel.innerHTML = '';
+        availableProviders.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = p.name + (p.is_default ? ' (Default)' : '');
+          provSel.appendChild(opt);
+        });
+        if (availableProviders.some(p => p.id === prevVal)) {
+          provSel.value = prevVal;
+        } else if (availableProviders.some(p => p.id === globalDefaultProviderId)) {
+          provSel.value = globalDefaultProviderId;
+        }
+        onChatProviderChange();
+      } catch {}
+    }
+
+    function resetChatSelectorToDefault() {
+      const provSel = document.getElementById('chatProviderSelect');
+      if (provSel && availableProviders.some(p => p.id === globalDefaultProviderId)) {
+        provSel.value = globalDefaultProviderId;
+        onChatProviderChange();
+      }
+    }
+
+    function onChatProviderChange() {
+      const provId = document.getElementById('chatProviderSelect').value;
+      const prov = availableProviders.find(p => p.id === provId);
+      const modelSel = document.getElementById('chatModelSelect');
+      modelSel.innerHTML = '';
+      if (!prov) return;
+      const models = (prov.models && prov.models.length) ? prov.models : [{ id: prov.default_model, name: prov.default_model, capabilities: ['text'] }];
+      models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.name || m.id;
+        modelSel.appendChild(opt);
+      });
+      modelSel.value = prov.default_model || models[0].id;
+      updateModelBadges();
+    }
+
+    function updateModelBadges() {
+      const provId = document.getElementById('chatProviderSelect').value;
+      const modelId = document.getElementById('chatModelSelect').value;
+      const prov = availableProviders.find(p => p.id === provId);
+      const badge = document.getElementById('modelCapBadge');
+      if (!prov) { badge.textContent = 'Intermass AI'; return; }
+      const m = (prov.models || []).find(x => x.id === modelId);
+      const caps = (m && m.capabilities) ? m.capabilities : ['text'];
+      const tags = [];
+      if (caps.includes('vision')) tags.push('Vision');
+      if (caps.includes('documents')) tags.push('Docs');
+      if (prov.approved_for_confidential) {
+        badge.className = 'cap-badge ok';
+        tags.push('Confidential OK');
+      } else {
+        badge.className = 'cap-badge';
+      }
+      badge.textContent = tags.length ? tags.join(' • ') : 'Text';
+    }
+
+    /* ================= ADMIN SETTINGS MODAL ================= */
+    function showAdminBanner(msg, type = 'success') {
+      const el = document.getElementById('adminBanner');
+      el.textContent = msg;
+      el.className = `alert-box ${type}`;
+    }
+    function clearAdminBanner() {
+      const el = document.getElementById('adminBanner');
+      el.textContent = '';
+      el.className = 'alert-box';
+    }
+
+    async function openAdminModal() {
+      clearAdminBanner();
+      document.getElementById('adminModal').classList.add('open');
+      switchAdminTab('providers');
+      await loadAdminProviders();
+    }
+    function closeAdminModal() {
+      document.getElementById('adminModal').classList.remove('open');
+      closeProviderForm();
+    }
+
+    function switchAdminTab(tab) {
+      clearAdminBanner();
+      ['providers', 'fallback', 'usage'].forEach(t => {
+        document.getElementById('adminTab' + t.charAt(0).toUpperCase() + t.slice(1)).style.display = (t === tab) ? 'block' : 'none';
+        document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
+      });
+      if (tab === 'usage') loadAdminUsage('monthly');
+    }
+
+    async function loadAdminProviders() {
+      const box = document.getElementById('adminProvidersList');
+      try {
+        const res = await fetch('/api/admin/providers');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Admin access required.');
+        adminProvidersCache = data.providers || [];
+        const settings = data.settings || {};
+        globalDefaultProviderId = settings.default_provider_id || 'openrouter';
+
+        // Populate Fallback & Privacy tab
+        const defSel = document.getElementById('admDefaultProvider');
+        defSel.innerHTML = '';
+        adminProvidersCache.filter(p => p.is_enabled).forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.name} (${p.default_model})`;
+          defSel.appendChild(opt);
+        });
+        defSel.value = globalDefaultProviderId;
+        document.getElementById('admFallbackEnabled').checked = !!settings.fallback_enabled;
+        document.getElementById('admFallbackOrder').value = (settings.fallback_order || []).join(', ');
+        document.getElementById('admStrictConfidential').checked = !!settings.strict_confidential_mode;
+        document.getElementById('admBudgetUsd').value = settings.monthly_budget_usd || 0;
+        document.getElementById('admAlertPct').value = settings.alert_threshold_pct || 80;
+
+        box.innerHTML = '';
+        adminProvidersCache.forEach(p => {
+          const isDef = p.id === globalDefaultProviderId;
+          const card = document.createElement('div');
+          card.className = 'prov-card';
+          card.innerHTML = `
+            <div class="prov-head">
+              <div class="prov-name">
+                <span>${escapeHtml(p.name)}</span>
+                ${isDef ? '<span class="cap-badge ok">Global Default</span>' : ''}
+                <span class="cap-badge ${p.is_enabled ? 'ok' : ''}">${p.is_enabled ? 'Enabled' : 'Disabled'}</span>
+                <span class="cap-badge ${p.has_api_key ? 'ok' : 'warn'}">${p.has_api_key ? (p.masked_api_key ? 'Key: ' + escapeHtml(p.masked_api_key) : 'Ready') : 'No Key'}</span>
+                ${p.approved_for_confidential ? '<span class="cap-badge ok">Confidential OK</span>' : '<span class="cap-badge warn">Non-Confidential</span>'}
+              </div>
+              <span style="font-size:11.5px;color:var(--text-muted)">${escapeHtml(p.protocol)} &bull; ${escapeHtml(p.default_model)}</span>
+            </div>
+            <div class="prov-meta">
+              <div>Endpoint: <code>${escapeHtml(p.api_endpoint)}</code></div>
+              ${p.privacy_policy_note ? `<div style="margin-top:3px">${escapeHtml(p.privacy_policy_note)}</div>` : ''}
+            </div>
+            <div class="prov-actions">
+              ${!isDef && p.is_enabled ? `<button class="btn-sm" onclick="setGlobalDefaultProvider('${escapeHtml(p.id)}')">Set Global Default</button>` : ''}
+              <button class="btn-sm" onclick="testProvider('${escapeHtml(p.id)}')">Test Connection</button>
+              <button class="btn-sm" onclick="openProviderForm('${escapeHtml(p.id)}')">Edit / Rotate Key</button>
+              ${!isDef ? `<button class="btn-sm" onclick="toggleProviderEnabled('${escapeHtml(p.id)}', ${!p.is_enabled})">${p.is_enabled ? 'Disable' : 'Enable'}</button>` : ''}
+              ${!isDef ? `<button class="btn-sm danger" onclick="deleteAdminProvider('${escapeHtml(p.id)}')">Remove</button>` : ''}
+            </div>`;
+          box.appendChild(card);
+        });
+      } catch (err) {
+        box.textContent = err.message;
+      }
+    }
+
+    function openProviderForm(providerId) {
+      editingProviderId = providerId;
+      const wrap = document.getElementById('providerFormWrap');
+      wrap.style.display = 'block';
+      document.getElementById('pfKey').value = '';
+      if (!providerId) {
+        document.getElementById('provFormTitle').textContent = 'Add New AI Provider';
+        document.getElementById('pfId').disabled = false;
+        document.getElementById('pfId').value = '';
+        document.getElementById('pfName').value = '';
+        document.getElementById('pfProtocol').value = 'openai_compat';
+        document.getElementById('pfTier').value = 'custom';
+        document.getElementById('pfEndpoint').value = '';
+        document.getElementById('pfDefaultModel').value = '';
+        document.getElementById('pfModels').value = '';
+        document.getElementById('pfPrivacyNote').value = '';
+        document.getElementById('pfEnabled').checked = true;
+        document.getElementById('pfConfidential').checked = false;
+      } else {
+        const p = adminProvidersCache.find(x => x.id === providerId);
+        if (!p) return;
+        document.getElementById('provFormTitle').textContent = `Edit Provider: ${p.name}`;
+        document.getElementById('pfId').disabled = true;
+        document.getElementById('pfId').value = p.id;
+        document.getElementById('pfName').value = p.name;
+        document.getElementById('pfProtocol').value = p.protocol;
+        document.getElementById('pfTier').value = p.tier_type || 'custom';
+        document.getElementById('pfEndpoint').value = p.api_endpoint;
+        document.getElementById('pfDefaultModel').value = p.default_model;
+        document.getElementById('pfModels').value = (p.models || []).map(m => m.id).join(', ');
+        document.getElementById('pfPrivacyNote').value = p.privacy_policy_note || '';
+        document.getElementById('pfEnabled').checked = !!p.is_enabled;
+        document.getElementById('pfConfidential').checked = !!p.approved_for_confidential;
+      }
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function closeProviderForm() {
+      editingProviderId = null;
+      document.getElementById('providerFormWrap').style.display = 'none';
+    }
+
+    async function saveProviderForm() {
+      clearAdminBanner();
+      const id = document.getElementById('pfId').value.trim().toLowerCase();
+      const defaultModel = document.getElementById('pfDefaultModel').value.trim();
+      const rawModels = document.getElementById('pfModels').value.split(',').map(s => s.trim()).filter(Boolean);
+      if (defaultModel && !rawModels.includes(defaultModel)) rawModels.unshift(defaultModel);
+      const models = rawModels.map(mid => ({
+        id: mid,
+        name: mid,
+        capabilities: /(vision|flash|pro|claude|4o|gemini)/i.test(mid) ? ['text', 'vision', 'documents'] : ['text', 'documents'],
+        free: mid.includes(':free') || mid === 'openrouter/free'
+      }));
+      const payload = {
+        id,
+        name: document.getElementById('pfName').value.trim(),
+        protocol: document.getElementById('pfProtocol').value,
+        tier_type: document.getElementById('pfTier').value,
+        api_endpoint: document.getElementById('pfEndpoint').value.trim(),
+        api_key: document.getElementById('pfKey').value.trim() || null,
+        default_model: defaultModel,
+        models,
+        privacy_policy_note: document.getElementById('pfPrivacyNote').value.trim(),
+        is_enabled: document.getElementById('pfEnabled').checked,
+        approved_for_confidential: document.getElementById('pfConfidential').checked
+      };
+      try {
+        const url = editingProviderId ? `/api/admin/providers/${encodeURIComponent(editingProviderId)}` : '/api/admin/providers';
+        const method = editingProviderId ? 'PUT' : 'POST';
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not save provider.');
+        closeProviderForm();
+        showAdminBanner(`Saved provider "${data.name}" securely.`, 'success');
+        await loadAdminProviders();
+        await loadAvailableProviders(false);
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function testProvider(providerId) {
+      showAdminBanner(`Testing connection to ${providerId}...`, 'success');
+      try {
+        const res = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}/test`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Test failed');
+        let msg = data.message || (data.ok ? 'Connected' : 'Failed');
+        if (data.quota && data.quota.usage_usd != null) {
+          msg += ` • OpenRouter usage: $${Number(data.quota.usage_usd).toFixed(4)}`;
+        }
+        showAdminBanner(msg, data.ok ? 'success' : 'error');
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function setGlobalDefaultProvider(providerId) {
+      try {
+        const res = await fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ default_provider_id: providerId })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not update default');
+        showAdminBanner(`Global default provider set to "${providerId}".`, 'success');
+        await loadAdminProviders();
+        await loadAvailableProviders(true);
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function toggleProviderEnabled(providerId, enabled) {
+      try {
+        const res = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_enabled: enabled })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not update status');
+        showAdminBanner(`${data.name} ${enabled ? 'enabled' : 'disabled'}.`, 'success');
+        await loadAdminProviders();
+        await loadAvailableProviders(false);
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function deleteAdminProvider(providerId) {
+      if (!confirm(`Permanently remove provider "${providerId}"?`)) return;
+      try {
+        const res = await fetch(`/api/admin/providers/${encodeURIComponent(providerId)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not delete provider');
+        showAdminBanner(`Removed provider "${providerId}".`, 'success');
+        await loadAdminProviders();
+        await loadAvailableProviders(false);
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function saveAdminGlobalSettings() {
+      clearAdminBanner();
+      const order = document.getElementById('admFallbackOrder').value.split(',').map(s => s.trim()).filter(Boolean);
+      try {
+        const res = await fetch('/api/admin/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            default_provider_id: document.getElementById('admDefaultProvider').value,
+            fallback_enabled: document.getElementById('admFallbackEnabled').checked,
+            fallback_order: order,
+            strict_confidential_mode: document.getElementById('admStrictConfidential').checked,
+            monthly_budget_usd: parseFloat(document.getElementById('admBudgetUsd').value || '0'),
+            alert_threshold_pct: parseInt(document.getElementById('admAlertPct').value || '80', 10)
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Save failed');
+        showAdminBanner('Global default, fallback, privacy, and budget policies saved.', 'success');
+        await loadAdminProviders();
+        await loadAvailableProviders(true);
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function loadAdminUsage(period = 'monthly') {
+      document.getElementById('usagePeriodLabel').textContent = `Period: ${period.toUpperCase()}`;
+      try {
+        const res = await fetch(`/api/admin/usage?period=${encodeURIComponent(period)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not load usage');
+
+        const t = data.totals || {};
+        document.getElementById('usageKpis').innerHTML = `
+          <div class="kpi-card"><div class="kpi-label">Requests</div><div class="kpi-val">${t.total_requests || 0} <span style="font-size:12px;color:var(--text-muted)">(${t.successful_requests || 0} ok)</span></div></div>
+          <div class="kpi-card"><div class="kpi-label">Errors / 429</div><div class="kpi-val">${t.failed_requests || 0} / ${t.rate_limit_errors || 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Total Tokens</div><div class="kpi-val">${(t.total_tokens || 0).toLocaleString()}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Est. Cost (USD)</div><div class="kpi-val">$${Number(t.estimated_cost_usd || 0).toFixed(4)}</div></div>
+        `;
+
+        const b = data.budget || {};
+        const alertEl = document.getElementById('budgetAlertBox');
+        if (b.alert_triggered) {
+          alertEl.textContent = `Budget Alert: Monthly estimated spend ($${b.monthly_spend_usd.toFixed(4)}) reached ${b.percent_used}% of your $${b.monthly_budget_usd.toFixed(2)} budget.`;
+          alertEl.className = 'alert-box error';
+        } else {
+          alertEl.className = 'alert-box';
+        }
+
+        const oq = data.openrouter_quota;
+        const oqBox = document.getElementById('openrouterQuotaBox');
+        if (oq) {
+          oqBox.innerHTML = `<strong>Live OpenRouter Account Quota:</strong> Usage $${Number(oq.usage_usd || 0).toFixed(4)} &bull; Limit ${oq.limit_usd != null ? '$' + Number(oq.limit_usd).toFixed(2) : 'Unlimited / Free Tier'} &bull; Remaining ${oq.limit_remaining_usd != null ? '$' + Number(oq.limit_remaining_usd).toFixed(4) : 'N/A'}`;
+        } else {
+          oqBox.innerHTML = '<strong>Live Provider Quotas:</strong> OpenRouter live key quota is shown here when an OpenRouter API key is active. Other providers that do not expose remaining credit balances are tracked via request &amp; token counts below.';
+        }
+
+        const tbody = document.getElementById('usageTableBody');
+        const rows = data.by_provider || [];
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted)">No API requests recorded in this period yet.</td></tr>';
+        } else {
+          tbody.innerHTML = rows.map(r => `
+            <tr>
+              <td>${escapeHtml(r.provider_name)}</td>
+              <td><code>${escapeHtml(r.model)}</code></td>
+              <td>${r.total_requests}</td>
+              <td>${r.successful_requests}</td>
+              <td>${r.failed_requests}</td>
+              <td>${r.rate_limit_errors}</td>
+              <td>${(r.total_tokens || 0).toLocaleString()}</td>
+              <td>$${Number(r.estimated_cost_usd || 0).toFixed(4)}</td>
+              <td>${Math.round(r.avg_latency_ms || 0)} ms</td>
+            </tr>`).join('');
+        }
+
+        const errs = data.recent_errors || [];
+        const errBox = document.getElementById('usageErrorsBox');
+        if (!errs.length) {
+          errBox.textContent = 'No errors recorded in this period.';
+        } else {
+          errBox.innerHTML = errs.map(e => `<div style="padding:4px 0;border-bottom:1px solid var(--border)"><strong>${escapeHtml(e.provider_name)}</strong> (${escapeHtml(e.status)}): ${escapeHtml(e.error_message)}</div>`).join('');
+        }
+      } catch (err) {
+        showAdminBanner(err.message, 'error');
+      }
+    }
+
+    async function boot() {
+      if (localStorage.getItem('intermass_theme') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('themeIcon').textContent = '☀️';
+      }
+      try {
+        const me = await fetch('/api/auth/me').then(r => r.json());
+        if (me.microsoft_sso_enabled) {
+          document.getElementById('msSsoSection').style.display = 'block';
+        }
+        if (me.authenticated && me.user) {
+          await enterApp(me.user);
+        } else {
+          document.getElementById('authScreen').style.display = 'flex';
+        }
+      } catch {
+        document.getElementById('authScreen').style.display = 'flex';
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
